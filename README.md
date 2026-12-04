@@ -38,7 +38,7 @@ python -m src.detect.detect --model yolov8n.pt --confidence 0.25
 
 ### Optional enrichment
 
-Copy `data/camera_metadata_template.csv` to `data/external/cameras.csv` and fill one row per camera with `camera_id`, latitude, and longitude. `district` and `road_type` are optional. Then fetch archived weather for the date range represented in detections:
+Provide camera metadata at `data/external/cctv_info.csv` with one row per camera and at least `camera_id`, `latitude`, and `longitude`. The existing BMA-style columns such as `location`, `location_detail`, and their English equivalents are retained as metadata. Do not include `ip_address` in analysis exports; the merge stage drops that column. Then fetch archived weather for the date range represented in detections:
 
 ```powershell
 python -m src.external.weather

@@ -31,6 +31,9 @@ def merge_data(
             raise ValueError("Camera metadata must contain camera_id.")
         if cameras["camera_id"].duplicated().any():
             raise ValueError("Camera metadata must have at most one row per camera_id.")
+        cameras = cameras.loc[
+            :, [column for column in cameras.columns if column.casefold() != "ip_address"]
+        ]
         result = result.merge(cameras, on="camera_id", how="left", validate="many_to_one")
 
     if weather is not None and not weather.empty:

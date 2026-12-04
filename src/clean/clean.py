@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 from PIL import Image, ImageStat
+from tqdm import tqdm
 
 from src.config import CLEAN_IMAGES_INDEX, IMAGE_EXTS, IMAGES_INDEX, RAW_IMAGES
 
@@ -44,7 +45,7 @@ def clean_index(index: pd.DataFrame, raw_root: Path):
     seen = set()
     root = raw_root.resolve()
 
-    for row in index.to_dict("records"):
+    for row in tqdm(index.to_dict("records"), total=len(index), desc="Cleaning images", unit="image"):
         rel_path = Path(str(row["path"]))
         path = (root / rel_path).resolve()
         if root not in path.parents or path.suffix.lower() not in IMAGE_EXTS:

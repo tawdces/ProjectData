@@ -78,7 +78,7 @@ def main():
 
     ok = df["camera_id"].notna() & df["timestamp"].notna()
     print(f"images: {len(df)} | parsed: {ok.sum()} ({ok.mean():.1%}) | cameras: {df['camera_id'].nunique()}")
-    print("sample paths:", *df["path"].head(5), sep="\n  ")
+    print("sample paths:", *(ascii(path) for path in df["path"].head(5)), sep="\n  ")
     if ok.any():
         print(f"time range: {df['timestamp'].min()} -> {df['timestamp'].max()}")
     if args.check:

@@ -68,6 +68,9 @@ class MergeTests(unittest.TestCase):
         detections = pd.DataFrame(
             [{"camera_id": "A", "timestamp": "2026-01-01 06:20:00", "vehicle_count": 8}]
         )
+        cameras = pd.DataFrame(
+            [{"camera_id": "A", "latitude": 13.75, "longitude": 100.5, "ip_address": "192.0.2.1"}]
+        )
         weather = pd.DataFrame(
             [
                 {
@@ -79,11 +82,12 @@ class MergeTests(unittest.TestCase):
             ]
         )
         holidays = pd.DataFrame([{"date": "2026-01-01", "holiday_name": "New Year"}])
-        merged = merge_data(detections, weather=weather, holidays=holidays)
+        merged = merge_data(detections, cameras=cameras, weather=weather, holidays=holidays)
         self.assertEqual(merged.loc[0, "timestamp"], pd.Timestamp("2026-01-01 06:20:00"))
         self.assertEqual(merged.loc[0, "precipitation_mm"], 1.2)
         self.assertEqual(merged.loc[0, "pm2_5_ug_m3"], 14.0)
         self.assertTrue(merged.loc[0, "is_holiday"])
+        self.assertNotIn("ip_address", merged.columns)
 
 
 class WeatherTests(unittest.TestCase):
