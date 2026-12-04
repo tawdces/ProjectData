@@ -15,6 +15,7 @@ CAMERA_METADATA = EXTERNAL / "cctv_info.csv"
 WEATHER = EXTERNAL / "weather.csv"
 HOLIDAYS = EXTERNAL / "holidays.csv"
 ANALYTICS = PROCESSED / "traffic_analytics.csv"
+DEV_ANALYTICS = PROCESSED / "dev_traffic_analytics.csv"
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 TIMEZONE = "Asia/Bangkok"

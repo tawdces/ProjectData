@@ -1,71 +1,110 @@
 # Bangkok CCTV Traffic Patterns
 
-Turn Bangkok traffic-camera images into per-image vehicle counts, enrich them with weather and calendar/location data, and explore temporal and spatial patterns.
+Python pipeline and Streamlit dashboard for exploring traffic patterns from Bangkok CCTV images.
 
-## Pipeline
+## What the pipeline does
 
-1. **Ingest** scans `data/raw/images/` and parses camera IDs and timestamps from filenames (or EXIF `DateTimeOriginal`).
-2. **Clean** removes unreadable, near-black, and byte-identical repeated images per camera. Rejections are written to `data/interim/rejected_images.csv`.
-3. **Detect** runs pretrained Ultralytics YOLO on COCO classes: car, motorcycle, bus, and truck.
-4. **Enrich** optionally joins hourly Open-Meteo historical weather and PM2.5/PM10, Thai public holidays, and camera metadata.
-5. **Analyze** exports hourly patterns, workday/weekend/holiday comparisons, rain comparisons, per-camera air-quality correlations, peak hours, and camera clusters.
-6. **Dashboard** presents interactive time, weather, and location views in Streamlit.
+1. **Ingest** scans images and parses `camera_id` and Bangkok-local timestamps from filenames or EXIF.
+2. **Clean** removes unreadable, near-black, and byte-identical duplicate images per camera. A progress bar reports scan progress.
+3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
+4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, and Thai public holidays.
+5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality correlations, and camera clusters.
+6. **Dashboard** visualizes traffic over time, peaks, weather, clusters, and camera locations.
+
+Vehicle counts are detections per image, not calibrated road density. Congestion labels use a simple per-image threshold (low ≤10, moderate 11–25, high >25); calibrate these for camera view, road geometry, and detection performance before interpreting them.
+
+## Data and privacy
+
+Keep raw images, camera CSVs, generated tables, and model weights local. They are excluded by `.gitignore`; do not commit CCTV images or `ip_address`. Camera metadata must be available locally at `data/external/cctv_info.csv` with `camera_id`, `latitude`, and `longitude`. Location columns from the source CSV are retained, while `ip_address` is dropped during merge.
+
+The current image archive is organized as:
+
+```text
+data/raw/images/<archive>/<camera_id>/<image_filename>
+```
+
+For example:
+
+```text
+data/raw/images/cctv_images/1028/1028_<location>_20260825_061012.jpg
+```
+
+Filenames must contain a parseable timestamp (for example `20260825_061012`) or expose EXIF `DateTimeOriginal`. The source camera CSV provides locations, not per-image capture times.
 
 ## Setup
 
-Install Python dependencies:
+Use Python 3.10 or newer and install dependencies:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-Place images in `data/raw/images/<camera_id>/` (recommended) or use filenames such as `CAM_12_2026-08-25_06-10-00.jpg`. Filename timestamps are interpreted as Bangkok local time. If files are stored directly in the image directory, the filename must include a camera identifier outside its timestamp.
+GNU Make is used by the commands below. The first YOLO run downloads the model weights automatically; `*.pt` files are ignored by git.
 
-## Run
+## Development dataset: 1,000-image test
 
-From the project root:
+Use this flow while developing. It samples up to 1,000 images evenly across cameras and timestamps, then runs **Clean → YOLO → Merge → Analyze**. It does not run full-dataset cleaning or inference, and writes to separate `dev_*` outputs:
 
 ```powershell
-make check
+make dev-test
+```
+
+Outputs:
+
+- `data/interim/dev_clean_images_index.csv`
+- `data/interim/dev_rejected_images.csv`
+- `data/interim/dev_detections.csv`
+- `data/processed/dev_traffic_analytics.csv`
+- `data/processed/dev/*.csv` (hourly patterns, day types, rain/AQ comparisons, camera peaks, and clusters)
+
+The default dev target does not fetch external data. To enrich this sample, with coordinates present in `cctv_info.csv`, run:
+
+```powershell
+python -m src.external.weather --detections data/interim/dev_detections.csv --output data/external/dev_weather.csv
+python -m src.external.holidays --detections data/interim/dev_detections.csv --output data/external/dev_holidays.csv
+python -m src.merge.merge --detections data/interim/dev_detections.csv --weather data/external/dev_weather.csv --holidays data/external/dev_holidays.csv --output data/processed/dev_traffic_analytics.csv
+python -m src.analysis.analyze --input data/processed/dev_traffic_analytics.csv --output-dir data/processed/dev
+```
+
+The development sample is useful for validating code and visualizations, not for drawing final conclusions. If the sampled dates do not include a public holiday, the holiday comparison will be unavailable.
+
+## Full dataset
+
+To run all images without external weather:
+
+```powershell
 make all
 ```
 
-The first detection run downloads the default `yolov8n.pt` model. Set another model or confidence threshold with:
+To include weather and air quality in the full analytics table, run stages in this order instead:
 
 ```powershell
-python -m src.detect.detect --model yolov8n.pt --confidence 0.25
+make ingest
+make clean
+make detect
+make weather
+make holidays
+make merge
+make analyze
 ```
 
-### Optional enrichment
+The weather fetch uses the coordinates in `cctv_info.csv` and the date range in detections. It calls Open-Meteo's historical weather and air-quality APIs; availability and request limits apply. The holiday stage generates a Thai calendar using the `holidays` package. Weather/AQ comparisons are observational and do not establish causation.
 
-Provide camera metadata at `data/external/cctv_info.csv` with one row per camera and at least `camera_id`, `latitude`, and `longitude`. The existing BMA-style columns such as `location`, `location_detail`, and their English equivalents are retained as metadata. Do not include `ip_address` in analysis exports; the merge stage drops that column. Then fetch archived weather for the date range represented in detections:
-
-```powershell
-python -m src.external.weather
-```
-
-Open-Meteo weather and air-quality archives are subject to availability and request limits. Run the fetch once coordinates are complete; the script reports cameras without coordinates and surfaces API errors instead of silently generating incomplete data. Air-quality correlations are exploratory and do not imply that pollution causes traffic changes.
-
-The `make all` target generates Thai public holidays using the `holidays` package and merges the calendar. If camera metadata or weather is absent, merge reports the skipped input. For weather to appear in the merged data, run `make weather` before `make merge`.
-
-### Dashboard
+## Dashboard
 
 ```powershell
 make dashboard
 ```
 
-The dashboard loads `data/processed/traffic_analytics.csv`; override it with the `TRAFFIC_ANALYTICS` environment variable.
-
-## Outputs
-
-- `data/interim/images_index.csv`, `clean_images_index.csv`, `rejected_images.csv`, `detections.csv`
-- `data/external/holidays.csv`, optional `cameras.csv` and `weather.csv`
-- `data/processed/traffic_analytics.csv`, `hourly_patterns.csv`, `day_type_comparison.csv`, `rain_comparison.csv`, `air_quality_correlations.csv`, `camera_clusters.csv`, `camera_peak_hours.csv`
-
-All data artifacts are ignored by git. Congestion labels use a simple per-image vehicle-count threshold (low ≤10, moderate 11–25, high >25); calibrate these thresholds for camera view, road geometry, and detection performance before interpreting them as true road congestion. Counts are not normalized by lane count or visible road area.
-
-Run focused tests with:
+When dev analytics exist, the dashboard defaults to `data/processed/dev_traffic_analytics.csv` and loads cluster results from `data/processed/dev/`. Otherwise it loads `data/processed/traffic_analytics.csv`. To explicitly select a dataset in PowerShell:
 
 ```powershell
-python -m unittest discover -s tests
+$env:TRAFFIC_ANALYTICS = "data/processed/dev_traffic_analytics.csv"
+python -m streamlit run dashboard/app.py
+```
+
+## Tests
+
+```powershell
+python -m unittest discover -s tests -v
 ```

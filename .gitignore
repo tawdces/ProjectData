@@ -1,8 +1,22 @@
+# Local camera images and generated data
 data/raw/*
 data/interim/*
 data/processed/*
 data/external/*
 !data/**/.gitkeep
+
+# Downloaded model weights and inference artifacts
+*.pt
+runs/
+
+# Python environments, caches, and local configuration
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.streamlit/secrets.toml
+*.log

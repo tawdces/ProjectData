@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pandas as pd
 from PIL import Image
 
-from src.clean.clean import clean_index
+from src.clean.clean import clean_index, limit_index
 from src.analysis.analyze import analyze
 from src.detect.detect import detect
 from src.external.weather import AIR_QUALITY_URL, ARCHIVE_URL, fetch_weather
@@ -37,6 +37,19 @@ class CleanTests(unittest.TestCase):
             clean, rejected = clean_index(index, root)
         self.assertEqual(clean["path"].tolist(), ["red.jpg"])
         self.assertCountEqual(rejected["reason"].tolist(), ["black", "duplicate_frame"])
+
+    def test_limit_samples_across_cameras_and_timestamps(self):
+        index = pd.DataFrame(
+            [
+                {"camera_id": camera, "timestamp": f"2026-01-01 0{hour}:00", "path": f"{camera}-{hour}.jpg"}
+                for camera in ("A", "B")
+                for hour in range(4)
+            ]
+        )
+        sample = limit_index(index, 4)
+        self.assertEqual(len(sample), 4)
+        self.assertEqual(sample.groupby("camera_id").size().to_dict(), {"A": 2, "B": 2})
+        self.assertEqual(sample.groupby("camera_id")["timestamp"].nunique().to_dict(), {"A": 2, "B": 2})
 
 
 class DetectionTests(unittest.TestCase):

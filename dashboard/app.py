@@ -1,18 +1,23 @@
-"""Interactive Streamlit dashboard for Bangkok CCTV traffic analytics."""
+"""Interactive dashboard for the Bangkok CCTV development or full dataset."""
+import os
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from src.config import ANALYTICS
+from src.config import ANALYTICS, DEV_ANALYTICS
 
 st.set_page_config(page_title="Bangkok CCTV Traffic", layout="wide")
 st.title("Bangkok CCTV Traffic Patterns")
-st.caption("Counts are detected vehicles per image, not calibrated vehicles per lane or road density.")
+st.caption(
+    "Vehicle detections per image are not calibrated road density. "
+    "Traffic/weather comparisons are observational, not causal."
+)
 
-data_path = Path(__import__("os").environ.get("TRAFFIC_ANALYTICS", str(ANALYTICS)))
+default_data = DEV_ANALYTICS if DEV_ANALYTICS.is_file() else ANALYTICS
+data_path = Path(os.environ.get("TRAFFIC_ANALYTICS", str(default_data)))
 if not data_path.is_file():
-    st.error(f"Analytics data not found: {data_path}. Run `make all` first.")
+    st.error(f"Analytics data not found: {data_path}. Run `make dev-test` first.")
     st.stop()
 
 data = pd.read_csv(data_path, parse_dates=["timestamp"])
@@ -20,6 +25,15 @@ if data.empty:
     st.warning("The analytics table is empty.")
     st.stop()
 
+analysis_dir = (
+    data_path.parent / "dev"
+    if data_path.name == DEV_ANALYTICS.name
+    else data_path.parent
+)
+cluster_path = analysis_dir / "camera_clusters.csv"
+clusters = pd.read_csv(cluster_path) if cluster_path.is_file() else None
+
+st.caption(f"Dataset: `{data_path.name}` | Images: {len(data):,}")
 cameras = sorted(data["camera_id"].dropna().astype(str).unique())
 selected_cameras = st.sidebar.multiselect("Camera", cameras, default=cameras)
 filtered = data[data["camera_id"].astype(str).isin(selected_cameras)].copy()
@@ -43,25 +57,53 @@ st.line_chart(timeseries)
 
 left, right = st.columns(2)
 with left:
-    st.subheader("Average by hour")
+    st.subheader("Average vehicles by hour")
     st.bar_chart(filtered.groupby("hour")["vehicle_count"].mean())
 with right:
-    st.subheader("Workday / weekend / holiday")
-    if "is_holiday" in filtered:
-        filtered["day_type"] = "workday"
-        filtered.loc[filtered["timestamp"].dt.dayofweek >= 5, "day_type"] = "weekend"
-        filtered.loc[filtered["is_holiday"].fillna(False), "day_type"] = "holiday"
-        st.bar_chart(filtered.groupby("day_type")["vehicle_count"].mean())
-    else:
-        st.info("Holiday flags are unavailable; run `make holidays` and `make merge`.")
+    st.subheader("Peak hour by camera")
+    camera_hours = (
+        filtered.groupby(["camera_id", "hour"], as_index=False)["vehicle_count"]
+        .mean()
+        .sort_values(["camera_id", "vehicle_count"], ascending=[True, False])
+        .drop_duplicates("camera_id")
+        .rename(columns={"hour": "peak_hour", "vehicle_count": "mean_vehicles"})
+        .sort_values("camera_id")
+    )
+    st.dataframe(camera_hours, hide_index=True, width="stretch")
 
-if "precipitation_mm" in filtered and filtered["precipitation_mm"].notna().any():
-    st.subheader("Rain vs. no-rain")
-    rain_data = filtered.dropna(subset=["precipitation_mm"]).copy()
+st.subheader("Workday, weekend, and public holiday")
+filtered["day_type"] = "workday"
+filtered.loc[filtered["timestamp"].dt.dayofweek >= 5, "day_type"] = "weekend"
+if "is_holiday" in filtered:
+    filtered.loc[filtered["is_holiday"].fillna(False), "day_type"] = "holiday"
+day_type_means = (
+    filtered.groupby("day_type")["vehicle_count"]
+    .mean()
+    .reindex(["workday", "weekend", "holiday"])
+    .dropna()
+)
+st.bar_chart(day_type_means)
+if "is_holiday" not in filtered or not filtered["is_holiday"].fillna(False).any():
+    st.info("No selected images fall on a public holiday; holiday traffic cannot be compared in this sample.")
+
+rain_data = filtered.dropna(subset=["precipitation_mm"]).copy()
+if not rain_data.empty:
     rain_data["rain_status"] = rain_data["precipitation_mm"].gt(0).map(
         {True: "Rain", False: "No rain"}
     )
-    st.bar_chart(rain_data.groupby("rain_status")["vehicle_count"].mean())
+    rain_summary = (
+        rain_data.groupby("rain_status")["vehicle_count"]
+        .agg(["mean", "count"])
+        .rename(columns={"mean": "mean_vehicles", "count": "image_count"})
+    )
+    st.subheader("Rain vs. no rain")
+    st.bar_chart(rain_summary["mean_vehicles"])
+    st.dataframe(rain_summary, width="stretch")
+    if {"Rain", "No rain"}.issubset(rain_summary.index):
+        baseline = rain_summary.loc["No rain", "mean_vehicles"]
+        if baseline:
+            change = (rain_summary.loc["Rain", "mean_vehicles"] / baseline - 1) * 100
+            st.metric("Difference in rainy images", f"{change:+.1f}%")
 
 for pollutant in ("pm2_5_ug_m3", "pm10_ug_m3"):
     if pollutant in filtered and filtered[pollutant].notna().any():
@@ -73,6 +115,20 @@ for pollutant in ("pm2_5_ug_m3", "pm10_ug_m3"):
             color="camera_id",
         )
 
+if clusters is not None and not clusters.empty:
+    cluster_data = filtered.merge(clusters, on="camera_id", how="left", validate="many_to_one")
+    if cluster_data["cluster"].notna().any():
+        st.subheader("Camera clusters by hourly traffic pattern")
+        cluster_profile = (
+            cluster_data.groupby(["hour", "cluster"])["vehicle_count"]
+            .mean()
+            .unstack("cluster")
+            .sort_index()
+        )
+        st.line_chart(cluster_profile)
+        st.caption("Cluster IDs are pattern groups, not rankings of traffic severity.")
+        st.bar_chart(cluster_data.groupby("cluster")["camera_id"].nunique())
+
 if {"latitude", "longitude"}.issubset(filtered.columns):
     locations = (
         filtered.dropna(subset=["latitude", "longitude"])
@@ -80,10 +136,14 @@ if {"latitude", "longitude"}.issubset(filtered.columns):
         .mean()
         .rename(columns={"latitude": "lat", "longitude": "lon"})
     )
+    if clusters is not None:
+        locations = locations.merge(
+            clusters, on="camera_id", how="left", validate="one_to_one"
+        )
     if not locations.empty:
-        st.subheader("Camera locations")
+        st.subheader("Spatial comparison: mean vehicles detected per camera")
         st.map(locations, size="vehicle_count")
 
 if "congestion_level" in filtered:
-    st.subheader("Congestion level counts")
+    st.subheader("Detected congestion labels")
     st.bar_chart(filtered["congestion_level"].value_counts())
