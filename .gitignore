@@ -1,0 +1,8 @@
+data/raw/*
+data/interim/*
+data/processed/*
+data/external/*
+!data/**/.gitkeep
+__pycache__/
+*.pyc
+.venv/

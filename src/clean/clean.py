@@ -1,0 +1,94 @@
+"""Stage 2 - validate images and remove black or repeated frames."""
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+
+import pandas as pd
+from PIL import Image, ImageStat
+
+from src.config import CLEAN_IMAGES_INDEX, IMAGE_EXTS, IMAGES_INDEX, RAW_IMAGES
+
+
+def _image_status(path: Path):
+    """Return a rejection reason, or None for a readable non-black image."""
+    try:
+        with Image.open(path) as image:
+            image.verify()
+        with Image.open(path) as image:
+            gray = image.convert("L")
+            stats = ImageStat.Stat(gray)
+            if stats.mean[0] <= 2.5 and stats.stddev[0] <= 2.5:
+                return "black"
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return "unreadable"
+    return None
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def clean_index(index: pd.DataFrame, raw_root: Path):
+    required = {"camera_id", "timestamp", "path"}
+    missing = required - set(index.columns)
+    if missing:
+        raise ValueError(f"Image index is missing columns: {', '.join(sorted(missing))}")
+
+    kept = []
+    rejected = []
+    seen = set()
+    root = raw_root.resolve()
+
+    for row in index.to_dict("records"):
+        rel_path = Path(str(row["path"]))
+        path = (root / rel_path).resolve()
+        if root not in path.parents or path.suffix.lower() not in IMAGE_EXTS:
+            rejected.append({**row, "reason": "invalid_path"})
+            continue
+        if not path.is_file():
+            rejected.append({**row, "reason": "missing"})
+            continue
+
+        reason = _image_status(path)
+        if reason is None:
+            key = (str(row["camera_id"]), _sha256(path))
+            if key in seen:
+                reason = "duplicate_frame"
+            else:
+                seen.add(key)
+
+        if reason:
+            rejected.append({**row, "reason": reason})
+        else:
+            kept.append(row)
+
+    return pd.DataFrame(kept, columns=index.columns), pd.DataFrame(
+        rejected, columns=[*index.columns, "reason"]
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=IMAGES_INDEX)
+    parser.add_argument("--output", type=Path, default=CLEAN_IMAGES_INDEX)
+    parser.add_argument("--rejected", type=Path, default=CLEAN_IMAGES_INDEX.with_name("rejected_images.csv"))
+    args = parser.parse_args()
+    if not args.input.is_file():
+        sys.exit(f"Image index not found: {args.input}. Run `make ingest` first.")
+
+    cleaned, rejected = clean_index(pd.read_csv(args.input), RAW_IMAGES)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.rejected.parent.mkdir(parents=True, exist_ok=True)
+    cleaned.to_csv(args.output, index=False)
+    rejected.to_csv(args.rejected, index=False)
+    print(f"kept: {len(cleaned)} | rejected: {len(rejected)}")
+    print(f"wrote {args.output} and {args.rejected}")
+
+
+if __name__ == "__main__":
+    main()

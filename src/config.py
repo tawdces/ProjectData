@@ -1,0 +1,20 @@
+"""Shared paths and constants. Every stage imports from here."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+RAW_IMAGES = ROOT / "data" / "raw" / "images"
+INTERIM = ROOT / "data" / "interim"
+PROCESSED = ROOT / "data" / "processed"
+EXTERNAL = ROOT / "data" / "external"
+
+IMAGES_INDEX = INTERIM / "images_index.csv"
+CLEAN_IMAGES_INDEX = INTERIM / "clean_images_index.csv"
+DETECTIONS = INTERIM / "detections.csv"
+CAMERA_METADATA = EXTERNAL / "cameras.csv"
+WEATHER = EXTERNAL / "weather.csv"
+HOLIDAYS = EXTERNAL / "holidays.csv"
+ANALYTICS = PROCESSED / "traffic_analytics.csv"
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
+TIMEZONE = "Asia/Bangkok"
