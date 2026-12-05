@@ -17,11 +17,12 @@ def run_shard(
     confidence: float = 0.25,
     batch_size: int = 32,
     device: str | None = None,
+    detections_name: str = "detections.csv",
 ):
     index_path = shard_dir / "images_index.csv"
     clean_path = shard_dir / "clean_images_index.csv"
     rejected_path = shard_dir / "rejected_images.csv"
-    detections_path = shard_dir / "detections.csv"
+    detections_path = shard_dir / detections_name
     if not index_path.is_file():
         raise FileNotFoundError(f"Shard index not found: {index_path}. Run `make split-shards` first.")
 
@@ -67,6 +68,8 @@ def main():
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--device", default=None, help="YOLO device, e.g. '0', 'cuda:0', or 'cpu'")
+    parser.add_argument("--detections-name", default="detections.csv",
+                        help="detections file name inside the shard folder, e.g. detections_yolo11m.csv")
     args = parser.parse_args()
     if args.shard < 1:
         parser.error("--shard must be at least 1")
@@ -84,6 +87,7 @@ def main():
             confidence=args.confidence,
             batch_size=args.batch_size,
             device=args.device,
+            detections_name=args.detections_name,
         )
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
         sys.exit(str(exc))

@@ -170,6 +170,18 @@ The merged results use `yolov8n.pt`, which misses many small, distant, and night
    git push
    ```
 
+**Splitting the run between people.** Each person needs only the camera folders of their shard (listed in `data/interim/shards/manifest.csv`) and runs the detect stage for it. The output goes to `shard_XX/detections_<model>.csv`; the existing `detections.csv` is untouched:
+
+```powershell
+make run-shard-model SHARD=1 MODEL=yolo11m.pt
+git add data/interim/shards/shard_01/detections_yolo11m.csv
+git commit -m "data: add shard 01 yolo11m detections"
+git pull
+git push
+```
+
+Without GNU Make: `python -m src.partition.run_shard --shard 1 --stage detect --model yolo11m.pt --device 0 --batch-size 32 --detections-name detections_yolo11m.csv`. Everyone must use the same `MODEL`. When all five shard files are pushed, one person runs `make merge-shards-model MODEL=yolo11m.pt`, which checks every shard and writes only `data/interim/detections_yolo11m.csv`.
+
 To use those detections for the analysis, after comparing them with the current ones: `python -m src.merge.merge --detections data/interim/detections_yolo11m.csv`, then `make analyze`.
 
 ## Dashboard

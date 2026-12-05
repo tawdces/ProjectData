@@ -25,7 +25,8 @@ def _unique_paths(frame: pd.DataFrame, label: str) -> set[str]:
     return set(frame["path"].astype(str))
 
 
-def merge_shards(shards_dir: Path, output_dir: Path):
+def merge_shards(shards_dir: Path, output_dir: Path, detections_name: str = DETECTIONS.name):
+    """Combine shard outputs. With a non-default detections_name, only that detections file is written."""
     manifest_path = shards_dir / "manifest.csv"
     manifest = pd.read_csv(manifest_path, dtype={"shard_id": str, "camera_id": str})
     required_manifest = {"shard_id", "camera_id", "image_count"}
@@ -50,7 +51,7 @@ def merge_shards(shards_dir: Path, output_dir: Path):
         index = _read_csv(shard_dir / "images_index.csv", f"shard {shard_id} image index")
         clean = _read_csv(shard_dir / "clean_images_index.csv", f"shard {shard_id} clean output")
         rejected = _read_csv(shard_dir / "rejected_images.csv", f"shard {shard_id} rejected output")
-        detections = _read_csv(shard_dir / "detections.csv", f"shard {shard_id} detections")
+        detections = _read_csv(shard_dir / detections_name, f"shard {shard_id} {detections_name}")
 
         assigned_cameras = set(assignments["camera_id"].astype(str))
         if set(index["camera_id"].astype(str)) != assigned_cameras:
@@ -93,10 +94,13 @@ def merge_shards(shards_dir: Path, output_dir: Path):
     output_dir.mkdir(parents=True, exist_ok=True)
     clean_output = output_dir / CLEAN_IMAGES_INDEX.name
     rejected_output = output_dir / "rejected_images.csv"
-    detections_output = output_dir / DETECTIONS.name
+    detections_output = output_dir / detections_name
+    combined_detections.to_csv(detections_output, index=False)
+    if detections_name != DETECTIONS.name:
+        print(f"merged {len(shard_ids)} shards: {len(combined_detections)} detections -> {detections_output}")
+        return {"clean": combined_clean, "rejected": combined_rejected, "detections": combined_detections}
     combined_clean.to_csv(clean_output, index=False)
     combined_rejected.to_csv(rejected_output, index=False)
-    combined_detections.to_csv(detections_output, index=False)
     print(
         f"merged {len(shard_ids)} shards: {len(all_index_paths)} inputs, "
         f"{len(combined_clean)} cleaned, {len(combined_rejected)} rejected, "
@@ -114,9 +118,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shards-dir", type=Path, default=SHARDS)
     parser.add_argument("--output-dir", type=Path, default=INTERIM)
+    parser.add_argument("--detections-name", default=DETECTIONS.name,
+                        help="shard detections file to combine, e.g. detections_yolo11m.csv")
     args = parser.parse_args()
     try:
-        merge_shards(args.shards_dir, args.output_dir)
+        merge_shards(args.shards_dir, args.output_dir, detections_name=args.detections_name)
     except (FileNotFoundError, ValueError) as exc:
         sys.exit(str(exc))
 

@@ -29,6 +29,15 @@ BATCH ?= 32
 detect-model:
 	$(PY) -m src.detect.detect --model $(MODEL) --device $(DEVICE) --batch-size $(BATCH) --output data/interim/detections_$(basename $(MODEL)).csv
 
+# Split the larger-model run by shard (each person runs their SHARD, then one person merges):
+#   make run-shard-model SHARD=1 MODEL=yolo11m.pt  ->  shard_01/detections_yolo11m.csv
+#   make merge-shards-model MODEL=yolo11m.pt       ->  data/interim/detections_yolo11m.csv
+run-shard-model:
+	$(PY) -m src.partition.run_shard --shard $(SHARD) --stage detect --model $(MODEL) --device $(DEVICE) --batch-size $(BATCH) --detections-name detections_$(basename $(MODEL)).csv
+
+merge-shards-model:
+	$(PY) -m src.partition.merge_shards --detections-name detections_$(basename $(MODEL)).csv
+
 merge:
 	$(PY) -m src.merge.merge
 
@@ -65,4 +74,4 @@ all:
 	$(MAKE) merge
 	$(MAKE) analyze
 
-.PHONY: all ingest check clean detect detect-model holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard
+.PHONY: all ingest check clean detect detect-model run-shard-model merge-shards-model holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard
