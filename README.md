@@ -147,6 +147,12 @@ $env:TRAFFIC_ANALYTICS = "data/processed/dev_traffic_analytics.csv"
 python -m streamlit run dashboard/app.py
 ```
 
+### YOLO Viewer page
+
+The dashboard sidebar also has a **YOLO Viewer** page. Pick a camera and image (or press **Random image**), and it shows the original image beside YOLO's boxes, the counts stored by the pipeline, each box's confidence and size, and that hour's rain, PM2.5, and nearby Traffy complaints. Filters select day or evening/night images, rain of at least 0.5 mm, or a range of stored counts. Sliders change the confidence threshold and YOLO input size, to see whether looser settings find vehicles the pipeline missed (the pipeline used 0.25 and 640).
+
+The page runs YOLO live, so it needs the raw images under `data/raw/images/cctv_images/<camera_id>/` on the computer running the dashboard; it only lists images found there.
+
 ## Tests
 
 ```powershell
