@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
 from src.config import ANALYTICS, DEV_ANALYTICS
@@ -147,7 +148,19 @@ if {"latitude", "longitude"}.issubset(filtered.columns):
         )
     if not locations.empty:
         st.subheader("Spatial comparison: mean vehicles detected per camera")
-        st.map(locations, size="vehicle_count")
+        center = pdk.ViewState(
+            latitude=locations["lat"].mean(),
+            longitude=locations["lon"].mean(),
+            zoom=10,
+        )
+        heatmap = pdk.Layer(
+            "HeatmapLayer",
+            data=locations,
+            get_position="[lon, lat]",
+            get_weight="vehicle_count",
+            radius_pixels=60,
+        )
+        st.pydeck_chart(pdk.Deck(layers=[heatmap], initial_view_state=center))
 
 traffy_total = next(
     (c for c in filtered.columns if c.startswith("traffy_total_") and c.endswith("m")), None

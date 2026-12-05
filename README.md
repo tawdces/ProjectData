@@ -9,7 +9,7 @@ Python pipeline and Streamlit dashboard for exploring traffic patterns from Bang
 3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
 4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, Thai public holidays, and nearby Traffy Fondue citizen complaints.
 5. **Analyze** exports per-camera peaks, camera/hour-matched rain and weekend comparisons, vehicle mix and coverage summaries, external-data correlations, a BMA accident/traffic comparison, and a generated key-findings report.
-6. **Dashboard** visualizes traffic over time, peaks, weather, BMA accident counts, clusters, and camera locations.
+6. **Dashboard** visualizes traffic over time, peaks, weather, BMA accident counts, clusters, and a vehicle-count heatmap across camera locations.
 
 Vehicle counts are detections per image, not calibrated road density. Congestion labels use a simple per-image threshold (low ≤10, moderate 11–25, high >25); calibrate these for camera view, road geometry, and detection performance before interpreting them.
 
