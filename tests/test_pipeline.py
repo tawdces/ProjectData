@@ -12,6 +12,9 @@ from src.detect.detect import detect, slice_shard
 from src.external.weather import AIR_QUALITY_URL, ARCHIVE_URL, fetch_weather
 from src.ingest.ingest import parse
 from src.merge.merge import merge_data
+from src.partition.merge_shards import merge_shards
+from src.partition.run_shard import run_shard
+from src.partition.split import split_index
 
 
 class IngestTests(unittest.TestCase):
@@ -50,6 +53,98 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(len(sample), 4)
         self.assertEqual(sample.groupby("camera_id").size().to_dict(), {"A": 2, "B": 2})
         self.assertEqual(sample.groupby("camera_id")["timestamp"].nunique().to_dict(), {"A": 2, "B": 2})
+
+
+class ShardTests(unittest.TestCase):
+    def test_splits_camera_folders_into_ordered_shards_of_twenty(self):
+        index = pd.DataFrame(
+            [
+                {"camera_id": str(camera), "timestamp": f"2026-01-01 0{hour}:00", "path": f"{camera}/{hour}.jpg"}
+                for camera in range(45)
+                for hour in range(2)
+            ]
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            manifest = split_index(index, root, cameras_per_shard=20)
+            counts = manifest.groupby("shard_id")["camera_id"].nunique().to_dict()
+            shard_paths = [
+                pd.read_csv(root / f"shard_{shard:02d}" / "images_index.csv")["path"].tolist()
+                for shard in range(1, 4)
+            ]
+        self.assertEqual(counts, {"01": 20, "02": 20, "03": 5})
+        self.assertEqual(sum(map(len, shard_paths)), len(index))
+        self.assertEqual(len(set().union(*map(set, shard_paths))), len(index))
+
+    def test_worker_clean_stage_writes_outputs_to_its_shard(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            shard_dir = root / "shard_01"
+            image_root = root / "images"
+            image_root.mkdir()
+            shard_dir.mkdir()
+            Image.new("RGB", (4, 4), "red").save(image_root / "frame.jpg")
+            pd.DataFrame(
+                [{"camera_id": "A", "timestamp": "2026-01-01", "path": "frame.jpg"}]
+            ).to_csv(shard_dir / "images_index.csv", index=False)
+            with patch("src.partition.run_shard.RAW_IMAGES", image_root):
+                run_shard(shard_dir, stage="clean")
+            cleaned = pd.read_csv(shard_dir / "clean_images_index.csv")
+            rejected = pd.read_csv(shard_dir / "rejected_images.csv")
+        self.assertEqual(cleaned["path"].tolist(), ["frame.jpg"])
+        self.assertTrue(rejected.empty)
+
+    def test_merges_complete_nonoverlapping_shard_outputs(self):
+        index = pd.DataFrame(
+            [
+                {"camera_id": str(camera), "timestamp": f"2026-01-01 0{hour}:00", "path": f"{camera}/{hour}.jpg"}
+                for camera in range(3)
+                for hour in range(2)
+            ]
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            shards_dir = root / "shards"
+            split_index(index, shards_dir, cameras_per_shard=2)
+            for shard_dir in sorted(shards_dir.glob("shard_*")):
+                shard_index = pd.read_csv(shard_dir / "images_index.csv")
+                shard_index.to_csv(shard_dir / "clean_images_index.csv", index=False)
+                pd.DataFrame(columns=[*shard_index.columns, "reason"]).to_csv(
+                    shard_dir / "rejected_images.csv", index=False
+                )
+                detections = shard_index.assign(
+                    car=1,
+                    motorcycle=0,
+                    bus=0,
+                    truck=0,
+                    vehicle_count=1,
+                    congestion_level="low",
+                )
+                detections.to_csv(shard_dir / "detections.csv", index=False)
+            merged = merge_shards(shards_dir, root / "combined")
+            output = pd.read_csv(root / "combined" / "detections.csv")
+        self.assertEqual(len(merged["detections"]), len(index))
+        self.assertEqual(output["path"].nunique(), len(index))
+
+    def test_merge_rejects_missing_detection_rows(self):
+        index = pd.DataFrame(
+            [{"camera_id": "A", "timestamp": "2026-01-01", "path": "A/1.jpg"}]
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            split_index(index, root / "shards", cameras_per_shard=20)
+            shard = root / "shards" / "shard_01"
+            index.to_csv(shard / "clean_images_index.csv", index=False)
+            pd.DataFrame(columns=["camera_id", "timestamp", "path", "reason"]).to_csv(
+                shard / "rejected_images.csv", index=False
+            )
+            pd.DataFrame(columns=["camera_id", "timestamp", "path"]).to_csv(
+                shard / "detections.csv", index=False
+            )
+            with self.assertRaisesRegex(ValueError, "detection paths"):
+                merge_shards(root / "shards", root / "combined")
 
 
 class DetectionTests(unittest.TestCase):

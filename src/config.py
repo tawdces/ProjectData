@@ -16,6 +16,7 @@ WEATHER = EXTERNAL / "weather.csv"
 HOLIDAYS = EXTERNAL / "holidays.csv"
 ANALYTICS = PROCESSED / "traffic_analytics.csv"
 DEV_ANALYTICS = PROCESSED / "dev_traffic_analytics.csv"
+SHARDS = INTERIM / "shards"
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 TIMEZONE = "Asia/Bangkok"

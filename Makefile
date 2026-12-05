@@ -31,6 +31,16 @@ dev-test:
 	$(PY) -m src.merge.merge --detections data/interim/dev_detections.csv --output data/processed/dev_traffic_analytics.csv
 	$(PY) -m src.analysis.analyze --input data/processed/dev_traffic_analytics.csv --output-dir data/processed/dev
 
+split-shards:
+	$(PY) -m src.ingest.ingest
+	$(PY) -m src.partition.split --cameras-per-shard 20
+
+run-shard:
+	$(PY) -m src.partition.run_shard --shard $(SHARD) --stage $(if $(STAGE),$(STAGE),all)
+
+merge-shards:
+	$(PY) -m src.partition.merge_shards
+
 dashboard:
 	$(PY) -m streamlit run dashboard/app.py
 
@@ -42,4 +52,4 @@ all:
 	$(MAKE) merge
 	$(MAKE) analyze
 
-.PHONY: all ingest check clean detect holidays weather merge analyze dev-test dashboard
+.PHONY: all ingest check clean detect holidays weather merge analyze dev-test split-shards run-shard merge-shards dashboard

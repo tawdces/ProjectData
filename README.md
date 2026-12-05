@@ -68,27 +68,58 @@ python -m src.analysis.analyze --input data/processed/dev_traffic_analytics.csv 
 
 The development sample is useful for validating code and visualizations, not for drawing final conclusions. If the sampled dates do not include a public holiday, the holiday comparison will be unavailable.
 
-## Full dataset
+## Full dataset: parallel camera shards
 
-To run all images without external weather:
+For the full 100-camera archive, split work by camera folder: **20 camera folders per shard, 5 shards total** (about 12,000 images per shard, not 20 images). The splitter creates a manifest and an image-index CSV for each shard. It does not duplicate or move the raw images; the index paths refer to the existing `data/raw/images/cctv_images/<camera_id>/` folders.
 
 ```powershell
-make all
+make split-shards
 ```
 
-To include weather and air quality in the full analytics table, run stages in this order instead:
+Each person/worker runs their assigned shard number. This command runs Clean then YOLO and writes separate CSVs under that shard's directory:
 
 ```powershell
-make ingest
-make clean
-make detect
+make run-shard SHARD=1
+```
+
+Valid shard numbers are `1` through `5`. Run one command for each assigned shard; multiple workers can run at the same time if they can all read the raw image folders. Each worker writes only inside its own `data/interim/shards/shard_XX/` folder:
+
+```text
+images_index.csv
+clean_images_index.csv
+rejected_images.csv
+detections.csv
+```
+
+If workers use separate computers, copy only their assigned camera folders from `data/raw/images/cctv_images/` while preserving the `cctv_images/<camera_id>/` relative paths, and provide that worker with the matching `data/interim/shards/shard_XX/` folder. Raw images and CSV data should be transferred privately, not committed to git.
+
+To run stages separately or resume after cleaning has finished:
+
+```powershell
+make run-shard SHARD=1 STAGE=clean
+make run-shard SHARD=1 STAGE=detect
+```
+
+After all five workers finish, validate coverage and combine their CSVs:
+
+```powershell
+make merge-shards
+```
+
+The merge command checks that each manifest image is accounted for exactly once as cleaned or rejected, detections match cleaned paths, and no shards overlap. It then writes the combined `data/interim/clean_images_index.csv`, `rejected_images.csv`, and `detections.csv`. If a shard is missing or incomplete, merging stops with an error; rerun only that shard.
+
+Continue from merged results (without rerunning full Clean/YOLO):
+
+```powershell
 make weather
 make holidays
 make merge
 make analyze
 ```
 
-The weather fetch uses the coordinates in `cctv_info.csv` and the date range in detections. It calls Open-Meteo's historical weather and air-quality APIs; availability and request limits apply. The holiday stage generates a Thai calendar using the `holidays` package. Weather/AQ comparisons are observational and do not establish causation.
+Weather uses camera coordinates and detection timestamps to call Open-Meteo's historical weather and air-quality APIs; availability and request limits apply. Holidays generates the Thai calendar with the `holidays` package. Weather/AQ comparisons are observational and do not establish causation.
+
+The unsharded `make all` target remains available for a single-machine full run, but **do not use it when the team is processing separate camera shards**; use `make split-shards`, `make run-shard` per worker, then `make merge-shards`.
 
 ## Dashboard
 
