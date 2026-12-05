@@ -8,7 +8,7 @@ from PIL import Image
 
 from src.clean.clean import clean_index, limit_index
 from src.analysis.analyze import analyze
-from src.detect.detect import detect
+from src.detect.detect import detect, slice_shard
 from src.external.weather import AIR_QUALITY_URL, ARCHIVE_URL, fetch_weather
 from src.ingest.ingest import parse
 from src.merge.merge import merge_data
@@ -74,6 +74,13 @@ class DetectionTests(unittest.TestCase):
             [2, 1, 1, 1, 5],
         )
         self.assertEqual(row["congestion_level"], "low")
+
+    def test_slice_shard_splits_rows_disjointly(self):
+        index = pd.DataFrame({"path": [f"img_{i}.jpg" for i in range(7)]})
+        shards = [slice_shard(index, i, 3)["path"].tolist() for i in range(3)]
+        self.assertEqual(shards[0], ["img_0.jpg", "img_3.jpg", "img_6.jpg"])
+        self.assertEqual(shards[1], ["img_1.jpg", "img_4.jpg"])
+        self.assertEqual(shards[2], ["img_2.jpg", "img_5.jpg"])
 
 
 class MergeTests(unittest.TestCase):
