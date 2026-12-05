@@ -15,7 +15,7 @@ Vehicle counts are detections per image, not calibrated road density. Congestion
 
 ## Data and privacy
 
-Keep raw images, camera CSVs, generated tables, and model weights local. They are excluded by `.gitignore`; do not commit CCTV images or `ip_address`. Camera metadata must be available locally at `data/external/cctv_info.csv` with `camera_id`, `latitude`, and `longitude`. Location columns from the source CSV are retained, while `ip_address` is dropped during merge.
+Raw CCTV image files and downloaded model weights stay local and are excluded by `.gitignore`. CSV indexes, shard manifests, detection outputs, and analytics outputs are allowed in git for collaboration and project review. The original `data/external/cctv_info.csv` is ignored because it contains `ip_address`; use the sanitized `data/external/cctv_info_public.csv` for sharing. Both files have the same camera/location columns except the public copy omits `ip_address`. Keep camera metadata available locally at `data/external/cctv_info.csv` for the pipeline. Location columns from the source CSV are retained in analytics, while `ip_address` is dropped during merge.
 
 The current image archive is organized as:
 

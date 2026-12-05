@@ -1,9 +1,14 @@
-# Local camera images and generated data
-data/raw/*
-data/interim/*
-data/processed/*
-data/external/*
+# Keep raw images local; other raw files, indexes, and CSVs may be shared.
+data/raw/images/**/*.jpg
+data/raw/images/**/*.jpeg
+data/raw/images/**/*.png
+data/raw/images/**/*.bmp
+data/raw/images/**/*.gif
+data/raw/images/**/*.tif
+data/raw/images/**/*.tiff
+data/raw/images/**/*.webp
 !data/**/.gitkeep
+data/external/cctv_info.csv
 
 # Downloaded model weights and inference artifacts
 *.pt
