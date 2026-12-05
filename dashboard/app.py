@@ -144,6 +144,44 @@ if {"latitude", "longitude"}.issubset(filtered.columns):
         st.subheader("Spatial comparison: mean vehicles detected per camera")
         st.map(locations, size="vehicle_count")
 
+traffy_total = next(
+    (c for c in filtered.columns if c.startswith("traffy_total_") and c.endswith("m")), None
+)
+if traffy_total is not None and filtered[traffy_total].notna().any():
+    radius = traffy_total.removeprefix("traffy_total_")
+    st.subheader(f"Citizen complaints within {radius} of each camera (Traffy Fondue)")
+    st.caption(
+        "Complaint counts reflect reporting behaviour as well as conditions on the road. "
+        "Categories come from keywords in the complaint text."
+    )
+    complaint_columns = [
+        c for c in filtered.columns
+        if c.startswith("traffy_") and c.endswith(f"_{radius}") and c != traffy_total
+    ]
+    per_camera = filtered.groupby("camera_id").agg(
+        mean_vehicles=("vehicle_count", "mean"),
+        **{c: (c, "first") for c in [traffy_total, *complaint_columns]},
+    ).reset_index()
+    left, right = st.columns(2)
+    with left:
+        st.scatter_chart(per_camera, x=traffy_total, y="mean_vehicles")
+        st.caption("Each point is a camera: nearby complaints vs. mean vehicles detected.")
+    with right:
+        by_category = (
+            per_camera[complaint_columns]
+            .sum()
+            .rename(lambda c: c.removeprefix("traffy_").removesuffix(f"_{radius}"))
+            .sort_values(ascending=False)
+        )
+        st.bar_chart(by_category)
+        st.caption("Complaints near the selected cameras, by category.")
+    correlation_path = analysis_dir / "traffy_correlations.csv"
+    if correlation_path.is_file():
+        correlations = pd.read_csv(correlation_path)
+        if not correlations.empty:
+            st.dataframe(correlations.round(3), hide_index=True, width="stretch")
+            st.caption("Spearman correlation across cameras; association only, not causation.")
+
 if "congestion_level" in filtered:
     st.subheader("Detected congestion labels")
     st.bar_chart(filtered["congestion_level"].value_counts())
