@@ -1,0 +1,12 @@
+{
+  "source": "BMA Accidents dashboard",
+  "source_url": "https://accidents-ttd.bangkok.go.th/dashboard",
+  "source_data_credit": "บริษัท กลางคุ้มครองผู้ประสบภัย จำกัด; มูลนิธิศูนย์ข้อมูลจราจรอัจฉริยะไทย",
+  "collected_at_utc": "2026-12-05T14:45:46+00:00",
+  "start_date": "2026-08-25",
+  "end_date": "2026-08-31",
+  "time_rows": 56,
+  "district_rows": 350,
+  "daily_rows": 7,
+  "granularity_note": "Public dashboard summaries only; individual accident records are behind sign-in. District totals are daily; time-of-day totals use 3-hour bins citywide."
+}

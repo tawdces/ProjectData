@@ -1,0 +1,4 @@
+accident_measure,spearman_r,time_bins
+total_accidents,0.2033583220216143,42
+fatal_accidents,0.22139686509825598,42
+nonfatal_accidents,0.19921330757218395,42

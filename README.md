@@ -8,8 +8,8 @@ Python pipeline and Streamlit dashboard for exploring traffic patterns from Bang
 2. **Clean** removes unreadable, near-black, and byte-identical duplicate images per camera. A progress bar reports scan progress.
 3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
 4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, Thai public holidays, and nearby Traffy Fondue citizen complaints.
-5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality correlations, complaint correlations, and camera clusters.
-6. **Dashboard** visualizes traffic over time, peaks, weather, clusters, and camera locations.
+5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality and complaint correlations, BMA accident/traffic comparisons, and camera clusters.
+6. **Dashboard** visualizes traffic over time, peaks, weather, BMA accident counts, clusters, and camera locations.
 
 Vehicle counts are detections per image, not calibrated road density. Congestion labels use a simple per-image threshold (low ≤10, moderate 11–25, high >25); calibrate these for camera view, road geometry, and detection performance before interpreting them.
 
@@ -37,6 +37,12 @@ Use Python 3.10 or newer and install dependencies:
 
 ```powershell
 python -m pip install -r requirements.txt
+```
+
+To collect the BMA accident summaries, install Playwright's Chromium browser once:
+
+```powershell
+python -m playwright install chromium
 ```
 
 `requirements.txt` pins PyTorch and adds the PyTorch CUDA 12.6 package index, so pip installs the NVIDIA GPU build instead of the CPU-only one (the GPU build also runs without a GPU). Check that YOLO can use the GPU:
@@ -138,6 +144,21 @@ The API's problem-type fields are empty for these tickets, so categories (`traff
 
 `make merge` joins the camera counts, and `make analyze` writes `traffy_correlations.csv`: the Spearman correlation across cameras between mean vehicles detected and nearby complaints. Complaint counts reflect reporting behaviour as well as road conditions, so treat these as associations.
 
+### BMA accident dashboard
+
+`make bma-accidents` uses Playwright to open the [BMA Accidents dashboard](https://accidents-ttd.bangkok.go.th/dashboard), set its visible date filters to the detection date range, and collect the summary data loaded by its charts. The public dashboard's database page requires sign-in, so this collector stores only the summaries available without an account; it does not retrieve individual accident records. The dashboard credits บริษัท กลางคุ้มครองผู้ประสบภัย จำกัด and the Thai Intelligent Traffic Information Center Foundation.
+
+Run `make bma-accidents` before `make analyze`; the full `make all` workflow now runs the collector automatically. If you select Playwright's default Chromium browser, install it once using the Setup instructions above.
+
+The collector writes:
+
+- `data/external/bma_accidents_daily.csv`: daily citywide accident, fatality, injury, and severity totals, plus the district-coded accident subtotal and the remaining unassigned count.
+- `data/external/bma_accidents_by_time.csv`: citywide accidents by date and 3-hour time bin, split into accidents with and without deaths.
+- `data/external/bma_accidents_by_district.csv`: daily totals for Bangkok districts, including accident, death, injury, and severity measures.
+- `data/external/bma_accidents_manifest.json`: source, retrieval time, and date coverage.
+
+`make analyze` joins vehicle counts and accident counts by date and 3-hour time bin. It first averages detections within each camera, then averages across cameras so cameras with more images do not dominate the comparison. It writes `data/processed/bma_accident_traffic_comparison.csv` and descriptive Spearman correlations to `data/processed/bma_accident_traffic_correlations.csv`. The public district summaries omit some accidents that lack a district assignment; the daily CSV reports this gap, and the district CSV fills zero rows for districts represented elsewhere in the selected date range. Accident counts are citywide summaries while vehicle counts represent the project's camera network, so interpret these as temporal associations, not local causal effects. To set a collection range explicitly, run `python -m src.external.bma_accidents --start 2026-08-25 --end 2026-08-31`.
+
 The unsharded `make all` target remains available for a single-machine full run with the default YOLOv8 detector; it explicitly uses `detections.csv`. For the team/sharded YOLO11m workflow, use the commands above instead.
 
 ## Rerun detection with a larger YOLO model
@@ -201,6 +222,8 @@ When full analytics exist, the dashboard defaults to `data/processed/traffic_ana
 $env:TRAFFIC_ANALYTICS = "data/processed/dev_traffic_analytics.csv"
 python -m streamlit run dashboard/app.py
 ```
+
+When BMA accident comparison outputs are available, the dashboard also shows a scatter plot by date/time bin and its descriptive correlations.
 
 ### YOLO Viewer page
 

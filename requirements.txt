@@ -18,6 +18,7 @@ tqdm
 # External data
 requests
 holidays
+playwright>=1.50
 
 # Dashboard
 streamlit>=1.50

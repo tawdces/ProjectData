@@ -183,6 +183,27 @@ if traffy_total is not None and filtered[traffy_total].notna().any():
             st.dataframe(correlations.round(3), hide_index=True, width="stretch")
             st.caption("Spearman correlation across cameras; association only, not causation.")
 
+accident_comparison_path = analysis_dir / "bma_accident_traffic_comparison.csv"
+accident_correlation_path = analysis_dir / "bma_accident_traffic_correlations.csv"
+if accident_comparison_path.is_file():
+    accident_comparison = pd.read_csv(accident_comparison_path)
+    if not accident_comparison.empty:
+        st.subheader("BMA accident counts vs. CCTV vehicle detections")
+        st.caption(
+            "Each point is a date and 3-hour time bin. Accident counts are citywide; "
+            "vehicle counts are the average of camera-level means across the full camera network. "
+            "This is a descriptive association, not a local or causal comparison."
+        )
+        st.scatter_chart(
+            accident_comparison,
+            x="mean_vehicle_count",
+            y="total_accidents",
+            color="time_period",
+        )
+        if accident_correlation_path.is_file():
+            accident_correlations = pd.read_csv(accident_correlation_path)
+            st.dataframe(accident_correlations.round(3), hide_index=True, width="stretch")
+
 if "congestion_level" in filtered:
     st.subheader("Detected congestion labels")
     st.bar_chart(filtered["congestion_level"].value_counts())

@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import ANALYTICS, PROCESSED
+from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, PROCESSED
 
 
-def analyze(data: pd.DataFrame, output_dir: Path):
+def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None = None):
     required = {"camera_id", "timestamp", "vehicle_count"}
     missing = required - set(data.columns)
     if missing:
@@ -109,7 +109,7 @@ def analyze(data: pd.DataFrame, output_dir: Path):
 
     traffy = traffy_correlations(frame)
     traffy.to_csv(output_dir / "traffy_correlations.csv", index=False)
-    return {
+    outputs = {
         "hourly_patterns": hourly,
         "day_type_comparison": day_type,
         "rain_comparison": rain,
@@ -118,6 +118,14 @@ def analyze(data: pd.DataFrame, output_dir: Path):
         "camera_peak_hours": peak,
         "traffy_correlations": traffy,
     }
+    if accidents is not None and not accidents.empty:
+        comparison = accident_traffic_comparison(frame, accidents)
+        correlations = accident_traffic_correlations(comparison)
+        comparison.to_csv(output_dir / "bma_accident_traffic_comparison.csv", index=False)
+        correlations.to_csv(output_dir / "bma_accident_traffic_correlations.csv", index=False)
+        outputs["bma_accident_traffic_comparison"] = comparison
+        outputs["bma_accident_traffic_correlations"] = correlations
+    return outputs
 
 
 def traffy_correlations(frame: pd.DataFrame) -> pd.DataFrame:
@@ -149,6 +157,76 @@ def traffy_correlations(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns)
 
 
+def accident_traffic_comparison(frame: pd.DataFrame, accidents: pd.DataFrame) -> pd.DataFrame:
+    """Compare camera traffic means and BMA accident counts by date/3-hour bin.
+
+    BMA's public dashboard reports citywide accident counts in 3-hour bins.
+    Traffic is averaged per camera first so cameras with more images do not
+    dominate the citywide camera mean.
+    """
+    required_accidents = {
+        "date", "period_start_hour", "time_period", "total_accidents",
+        "fatal_accidents", "nonfatal_accidents",
+    }
+    missing = required_accidents - set(accidents.columns)
+    if missing:
+        raise ValueError(f"BMA accident data is missing columns: {', '.join(sorted(missing))}")
+    if "camera_id" not in frame:
+        raise ValueError("Analytics data is missing camera_id for the accident comparison.")
+
+    traffic = frame.copy()
+    traffic["timestamp"] = pd.to_datetime(traffic["timestamp"], errors="coerce")
+    traffic = traffic.dropna(subset=["timestamp", "vehicle_count"])
+    traffic["date"] = traffic["timestamp"].dt.strftime("%Y-%m-%d")
+    traffic["period_start_hour"] = (traffic["timestamp"].dt.hour // 3) * 3
+
+    per_camera = (
+        traffic.groupby(["date", "period_start_hour", "camera_id"], as_index=False)["vehicle_count"]
+        .mean()
+    )
+    citywide = (
+        per_camera.groupby(["date", "period_start_hour"], as_index=False)
+        .agg(mean_vehicle_count=("vehicle_count", "mean"), camera_count=("camera_id", "nunique"))
+    )
+    image_counts = (
+        traffic.groupby(["date", "period_start_hour"], as_index=False)
+        .size()
+        .rename(columns={"size": "image_count"})
+    )
+    citywide = citywide.merge(image_counts, on=["date", "period_start_hour"], validate="one_to_one")
+
+    external = accidents.copy()
+    external["date"] = pd.to_datetime(external["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    external["period_start_hour"] = pd.to_numeric(external["period_start_hour"], errors="coerce")
+    external = external.dropna(subset=["date", "period_start_hour"])
+    external["period_start_hour"] = external["period_start_hour"].astype(int)
+    if external.duplicated(["date", "period_start_hour"]).any():
+        raise ValueError("BMA accident data must have one row per date/3-hour bin.")
+
+    return citywide.merge(
+        external,
+        on=["date", "period_start_hour"],
+        how="inner",
+        validate="one_to_one",
+    ).sort_values(["date", "period_start_hour"]).reset_index(drop=True)
+
+
+def accident_traffic_correlations(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Return descriptive Spearman correlations across matched date/time bins."""
+    outcome_columns = ("total_accidents", "fatal_accidents", "nonfatal_accidents")
+    rows = []
+    for outcome in outcome_columns:
+        paired = comparison[["mean_vehicle_count", outcome]].apply(pd.to_numeric, errors="coerce").dropna()
+        ranked = paired.rank()
+        r = (
+            ranked["mean_vehicle_count"].corr(ranked[outcome])
+            if len(paired) >= 3 and paired[outcome].nunique() > 1
+            else float("nan")
+        )
+        rows.append({"accident_measure": outcome, "spearman_r": r, "time_bins": len(paired)})
+    return pd.DataFrame(rows, columns=["accident_measure", "spearman_r", "time_bins"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=ANALYTICS)
@@ -157,7 +235,10 @@ def main():
     if not args.input.is_file():
         sys.exit(f"Analytics table not found: {args.input}. Run `make merge` first.")
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    outputs = analyze(pd.read_csv(args.input), args.output_dir)
+    accidents = pd.read_csv(BMA_ACCIDENTS_BY_TIME) if BMA_ACCIDENTS_BY_TIME.is_file() else None
+    if accidents is None:
+        print(f"INFO: BMA accident data not found, skipping: {BMA_ACCIDENTS_BY_TIME}")
+    outputs = analyze(pd.read_csv(args.input), args.output_dir, accidents=accidents)
     print(f"wrote analysis tables: {', '.join(outputs)}")
 
 
