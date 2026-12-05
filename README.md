@@ -134,6 +134,44 @@ The API's problem-type fields are empty for these tickets, so categories (`traff
 
 The unsharded `make all` target remains available for a single-machine full run, but **do not use it when the team is processing separate camera shards**; use `make split-shards`, `make run-shard` per worker, then `make merge-shards`.
 
+## Rerun detection with a larger YOLO model
+
+The merged results use `yolov8n.pt`, which misses many small, distant, and night-time vehicles. To rerun YOLO on all 61,319 cleaned images with another model on a computer with an NVIDIA GPU, without touching the team's `detections.csv`:
+
+1. Install PyTorch with CUDA **before** the requirements, or pip installs the CPU build, then check the GPU is visible:
+
+   ```powershell
+   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+   pip install -r requirements.txt
+   python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+   ```
+
+2. Put all 100 camera folders under `data/raw/images/cctv_images/<camera_id>/`, then check none is missing (expect `missing 0`):
+
+   ```powershell
+   python -c "import pandas as pd; from pathlib import Path; d=pd.read_csv('data/interim/clean_images_index.csv'); print('images', len(d), 'missing', sum(not (Path('data/raw/images')/p).is_file() for p in d.path))"
+   ```
+
+3. Run the model. The weights download on first use, and the output goes to `data/interim/detections_<model>.csv`:
+
+   ```powershell
+   make detect-model MODEL=yolo11m.pt
+   ```
+
+   Without GNU Make: `python -m src.detect.detect --model yolo11m.pt --device 0 --batch-size 32 --output data/interim/detections_yolo11m.csv`. If CUDA runs out of memory, add `BATCH=16` (or `--batch-size 16`). Use `MODEL=yolo11s.pt` for a faster, smaller model.
+
+4. Check the output (expect `rows 61319 dupes 0`), then commit **only** that file. Never `git add .`: it would publish raw images or the camera CSV with IP addresses.
+
+   ```powershell
+   python -c "import pandas as pd; d=pd.read_csv('data/interim/detections_yolo11m.csv'); print('rows', len(d), 'dupes', d.path.duplicated().sum(), 'mean vehicles', round(d.vehicle_count.mean(),2))"
+   git pull
+   git add data/interim/detections_yolo11m.csv
+   git commit -m "data: add yolo11m detections for all images"
+   git push
+   ```
+
+To use those detections for the analysis, after comparing them with the current ones: `python -m src.merge.merge --detections data/interim/detections_yolo11m.csv`, then `make analyze`.
+
 ## Dashboard
 
 ```powershell

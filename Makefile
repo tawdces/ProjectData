@@ -21,6 +21,14 @@ weather:
 traffy:
 	$(PY) -m src.external.traffy
 
+# Rerun YOLO on every cleaned image with another model, into a separate file:
+#   make detect-model MODEL=yolo11m.pt   ->  data/interim/detections_yolo11m.csv
+MODEL ?= yolo11m.pt
+DEVICE ?= 0
+BATCH ?= 32
+detect-model:
+	$(PY) -m src.detect.detect --model $(MODEL) --device $(DEVICE) --batch-size $(BATCH) --output data/interim/detections_$(basename $(MODEL)).csv
+
 merge:
 	$(PY) -m src.merge.merge
 
@@ -57,4 +65,4 @@ all:
 	$(MAKE) merge
 	$(MAKE) analyze
 
-.PHONY: all ingest check clean detect holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard
+.PHONY: all ingest check clean detect detect-model holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard
