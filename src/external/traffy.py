@@ -20,7 +20,7 @@ import requests
 from src.config import (
     CAMERA_METADATA,
     CAMERA_METADATA_PUBLIC,
-    DETECTIONS,
+    DETECTIONS_YOLO11M,
     TIMEZONE,
     TRAFFY_FEATURES,
     TRAFFY_TICKETS,
@@ -172,7 +172,7 @@ def _date_range(detections_path: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--detections", type=Path, default=DETECTIONS,
+    parser.add_argument("--detections", type=Path, default=DETECTIONS_YOLO11M,
                         help="used for the date range when --start/--end are not given")
     parser.add_argument("--start", help="first Bangkok-local date, YYYY-MM-DD")
     parser.add_argument("--end", help="last Bangkok-local date, YYYY-MM-DD")

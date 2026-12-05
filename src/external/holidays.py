@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import DETECTIONS, HOLIDAYS
+from src.config import DETECTIONS_YOLO11M, HOLIDAYS
 
 
 def build_calendar(detections: pd.DataFrame) -> pd.DataFrame:
@@ -28,7 +28,7 @@ def build_calendar(detections: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--detections", type=Path, default=DETECTIONS)
+    parser.add_argument("--detections", type=Path, default=DETECTIONS_YOLO11M)
     parser.add_argument("--output", type=Path, default=HOLIDAYS)
     args = parser.parse_args()
     if not args.detections.is_file():

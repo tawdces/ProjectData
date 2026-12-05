@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import ANALYTICS, CAMERA_METADATA, DETECTIONS, HOLIDAYS, TRAFFY_FEATURES, WEATHER
+from src.config import (
+    ANALYTICS,
+    CAMERA_METADATA,
+    DETECTIONS_YOLO11M,
+    HOLIDAYS,
+    TRAFFY_FEATURES,
+    WEATHER,
+)
 
 
 def merge_data(
@@ -96,7 +103,7 @@ def _read_optional(path: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--detections", type=Path, default=DETECTIONS)
+    parser.add_argument("--detections", type=Path, default=DETECTIONS_YOLO11M)
     parser.add_argument("--cameras", type=Path, default=CAMERA_METADATA)
     parser.add_argument("--weather", type=Path, default=WEATHER)
     parser.add_argument("--holidays", type=Path, default=HOLIDAYS)

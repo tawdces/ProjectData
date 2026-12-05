@@ -83,39 +83,39 @@ For the full 100-camera archive, split work by camera folder: **20 camera folder
 make split-shards
 ```
 
-Each person/worker runs their assigned shard number. This command runs Clean then YOLO and writes separate CSVs under that shard's directory:
+Each person/worker cleans their assigned shard, then runs the larger YOLO11m model. Clean and detection CSVs are stored separately under that shard's directory:
 
 ```powershell
-make run-shard SHARD=1
+make run-shard SHARD=1 STAGE=clean
+make run-shard-model SHARD=1 MODEL=yolo11m.pt
 ```
 
-Valid shard numbers are `1` through `5`. Run one command for each assigned shard; multiple workers can run at the same time if they can all read the raw image folders. Each worker writes only inside its own `data/interim/shards/shard_XX/` folder:
+Valid shard numbers are `1` through `5`. Run these commands for each assigned shard; multiple workers can run at the same time if they can all read the raw image folders. Each worker writes only inside its own `data/interim/shards/shard_XX/` folder:
 
 ```text
 images_index.csv
 clean_images_index.csv
 rejected_images.csv
-detections.csv
+detections_yolo11m.csv
 ```
 
 If workers use separate computers, copy only their assigned camera folders from `data/raw/images/cctv_images/` while preserving the `cctv_images/<camera_id>/` relative paths, and provide that worker with the matching `data/interim/shards/shard_XX/` folder. Raw images and CSV data should be transferred privately, not committed to git.
 
-To run stages separately or resume after cleaning has finished:
+To resume detection after cleaning has finished, run only the model command:
 
 ```powershell
-make run-shard SHARD=1 STAGE=clean
-make run-shard SHARD=1 STAGE=detect
+make run-shard-model SHARD=1 MODEL=yolo11m.pt
 ```
 
-After all five workers finish, validate coverage and combine their CSVs:
+After all five workers finish, validate coverage and combine the YOLO11m CSVs into one input file:
 
 ```powershell
-make merge-shards
+make merge-shards-model MODEL=yolo11m.pt
 ```
 
-The merge command checks that each manifest image is accounted for exactly once as cleaned or rejected, detections match cleaned paths, and no shards overlap. It then writes the combined `data/interim/clean_images_index.csv`, `rejected_images.csv`, and `detections.csv`. If a shard is missing or incomplete, merging stops with an error; rerun only that shard.
+This writes `data/interim/detections_yolo11m.csv` and leaves each shard's `detections_yolo11m.csv` intact. The command checks that each manifest image is accounted for exactly once as cleaned or rejected, detections match cleaned paths, and no shards overlap. If a shard is missing or incomplete, it stops with an error; rerun only that shard. The older `make merge-shards` still combines the default `detections.csv` outputs.
 
-Continue from merged results (without rerunning full Clean/YOLO):
+After that, the downstream Make targets use `detections_yolo11m.csv` by default:
 
 ```powershell
 make weather
@@ -138,7 +138,7 @@ The API's problem-type fields are empty for these tickets, so categories (`traff
 
 `make merge` joins the camera counts, and `make analyze` writes `traffy_correlations.csv`: the Spearman correlation across cameras between mean vehicles detected and nearby complaints. Complaint counts reflect reporting behaviour as well as road conditions, so treat these as associations.
 
-The unsharded `make all` target remains available for a single-machine full run, but **do not use it when the team is processing separate camera shards**; use `make split-shards`, `make run-shard` per worker, then `make merge-shards`.
+The unsharded `make all` target remains available for a single-machine full run with the default YOLOv8 detector; it explicitly uses `detections.csv`. For the team/sharded YOLO11m workflow, use the commands above instead.
 
 ## Rerun detection with a larger YOLO model
 
@@ -187,9 +187,7 @@ git pull
 git push
 ```
 
-Without GNU Make: `python -m src.partition.run_shard --shard 1 --stage detect --model yolo11m.pt --device 0 --batch-size 32 --detections-name detections_yolo11m.csv`. Everyone must use the same `MODEL`. When all five shard files are pushed, one person runs `make merge-shards-model MODEL=yolo11m.pt`, which checks every shard and writes only `data/interim/detections_yolo11m.csv`.
-
-To use those detections for the analysis, after comparing them with the current ones: `python -m src.merge.merge --detections data/interim/detections_yolo11m.csv`, then `make analyze`.
+Without GNU Make: `python -m src.partition.run_shard --shard 1 --stage detect --model yolo11m.pt --device 0 --batch-size 32 --detections-name detections_yolo11m.csv`. Everyone must use the same `MODEL`. When all five shard files are pushed, one person runs `make merge-shards-model MODEL=yolo11m.pt`, which checks every shard and writes only `data/interim/detections_yolo11m.csv`. The `weather`, `holidays`, `traffy`, and `merge` targets now use that combined YOLO11m file by default; `make all` explicitly stays on YOLOv8 `detections.csv`.
 
 ## Dashboard
 

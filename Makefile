@@ -1,4 +1,5 @@
 PY ?= python
+DETECTIONS ?= data/interim/detections_yolo11m.csv
 
 ingest:
 	$(PY) -m src.ingest.ingest
@@ -13,13 +14,13 @@ detect:
 	$(PY) -m src.detect.detect
 
 holidays:
-	$(PY) -m src.external.holidays
+	$(PY) -m src.external.holidays --detections $(DETECTIONS)
 
 weather:
-	$(PY) -m src.external.weather
+	$(PY) -m src.external.weather --detections $(DETECTIONS)
 
 traffy:
-	$(PY) -m src.external.traffy
+	$(PY) -m src.external.traffy --detections $(DETECTIONS)
 
 # Rerun YOLO on every cleaned image with another model, into a separate file:
 #   make detect-model MODEL=yolo11m.pt   ->  data/interim/detections_yolo11m.csv
@@ -39,7 +40,7 @@ merge-shards-model:
 	$(PY) -m src.partition.merge_shards --detections-name detections_$(basename $(MODEL)).csv
 
 merge:
-	$(PY) -m src.merge.merge
+	$(PY) -m src.merge.merge --detections $(DETECTIONS)
 
 analyze:
 	$(PY) -m src.analysis.analyze
@@ -68,10 +69,10 @@ all:
 	$(MAKE) ingest
 	$(MAKE) clean
 	$(MAKE) detect
-	$(MAKE) weather
-	$(MAKE) holidays
-	$(MAKE) traffy
-	$(MAKE) merge
+	$(MAKE) weather DETECTIONS=data/interim/detections.csv
+	$(MAKE) holidays DETECTIONS=data/interim/detections.csv
+	$(MAKE) traffy DETECTIONS=data/interim/detections.csv
+	$(MAKE) merge DETECTIONS=data/interim/detections.csv
 	$(MAKE) analyze
 
 .PHONY: all ingest check clean detect detect-model run-shard-model merge-shards-model holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard

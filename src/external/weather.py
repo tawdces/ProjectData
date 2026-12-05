@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from src.config import CAMERA_METADATA, DETECTIONS, TIMEZONE, WEATHER
+from src.config import CAMERA_METADATA, DETECTIONS_YOLO11M, TIMEZONE, WEATHER
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -121,7 +121,7 @@ def fetch_weather(detections: pd.DataFrame, cameras: pd.DataFrame, session=reque
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--detections", type=Path, default=DETECTIONS)
+    parser.add_argument("--detections", type=Path, default=DETECTIONS_YOLO11M)
     parser.add_argument("--cameras", type=Path, default=CAMERA_METADATA)
     parser.add_argument("--output", type=Path, default=WEATHER)
     args = parser.parse_args()
