@@ -31,16 +31,16 @@ def local_rows(path: str) -> pd.DataFrame:
 
 
 @st.cache_resource(show_spinner="Loading YOLO model...")
-def load_model():
+def load_model(name: str):
     from ultralytics import YOLO
 
-    weights = ROOT / "yolov8n.pt"
-    return YOLO(str(weights) if weights.is_file() else "yolov8n.pt")
+    weights = ROOT / name
+    return YOLO(str(weights) if weights.is_file() else name)  # downloads on first use
 
 
 @st.cache_data(show_spinner="Running YOLO...", max_entries=64)
-def run_yolo(relative_path: str, confidence: float, image_size: int):
-    result = load_model().predict(
+def run_yolo(relative_path: str, model_name: str, confidence: float, image_size: int):
+    result = load_model(model_name).predict(
         str(RAW_IMAGES / relative_path),
         classes=list(VEHICLE_CLASSES.values()),
         conf=confidence,
@@ -123,7 +123,15 @@ image_path = st.sidebar.selectbox(
 row = camera_rows.set_index("path").loc[image_path]
 
 # ---- Detection settings ----------------------------------------------------
-left, right = st.columns(2)
+MODELS = {
+    "yolo11m.pt": "yolo11m (used for the analysis)",
+    "yolov8n.pt": "yolov8n (first run, smaller)",
+}
+model_col, left, right = st.columns(3)
+model_name = model_col.selectbox(
+    "Model", list(MODELS), format_func=MODELS.get,
+    help="The stored counts come from yolo11m. Switch to yolov8n to see what the smaller model missed.",
+)
 confidence = left.slider(
     "Confidence threshold", 0.05, 0.90, 0.25, 0.05,
     help="The pipeline used 0.25. Lower values keep less certain boxes.",
@@ -133,14 +141,14 @@ image_size = right.select_slider(
     help="The pipeline used 640. Larger sizes can find smaller, distant vehicles but run slower.",
 )
 
-annotated, class_ids, confidences, xyxy = run_yolo(image_path, confidence, image_size)
+annotated, class_ids, confidences, xyxy = run_yolo(image_path, model_name, confidence, image_size)
 boxes = summarize_boxes(class_ids, confidences, xyxy)
 
 # ---- Images ------------------------------------------------------------------
 st.subheader(f"Camera {camera_label(camera)}  |  {row['timestamp']:%A %d %B %Y, %H:%M:%S}")
 original_col, yolo_col = st.columns(2)
 original_col.image(str(RAW_IMAGES / image_path), caption="Original image", width="stretch")
-yolo_col.image(annotated, caption=f"YOLO view at confidence {confidence:.2f}, size {image_size}", width="stretch")
+yolo_col.image(annotated, caption=f"{model_name.removesuffix('.pt')} at confidence {confidence:.2f}, size {image_size}", width="stretch")
 
 # ---- Numbers -----------------------------------------------------------------
 pipeline_total = int(row["vehicle_count"])
@@ -150,7 +158,7 @@ m2.metric("Boxes now", len(boxes), delta=len(boxes) - pipeline_total)
 m3.metric("Congestion label", str(row.get("congestion_level", "-")))
 m4.metric("Mean box confidence", f"{boxes['confidence'].mean():.2f}" if len(boxes) else "-")
 st.caption(
-    "At the pipeline's settings (0.25, 640) counts can differ by a vehicle or two, "
+    "With yolo11m at the pipeline's settings (0.25, 640), counts can differ by a vehicle or two, "
     "because the pipeline ran images in batches of 32."
 )
 

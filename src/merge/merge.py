@@ -8,6 +8,7 @@ import pandas as pd
 from src.config import (
     ANALYTICS,
     CAMERA_METADATA,
+    CAMERA_METADATA_PUBLIC,
     DETECTIONS_YOLO11M,
     HOLIDAYS,
     TRAFFY_FEATURES,
@@ -104,7 +105,8 @@ def _read_optional(path: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--detections", type=Path, default=DETECTIONS_YOLO11M)
-    parser.add_argument("--cameras", type=Path, default=CAMERA_METADATA)
+    parser.add_argument("--cameras", type=Path, default=None,
+                        help=f"camera CSV (default: {CAMERA_METADATA.name}, else {CAMERA_METADATA_PUBLIC.name})")
     parser.add_argument("--weather", type=Path, default=WEATHER)
     parser.add_argument("--holidays", type=Path, default=HOLIDAYS)
     parser.add_argument("--traffy", type=Path, default=TRAFFY_FEATURES)
@@ -112,9 +114,13 @@ def main():
     args = parser.parse_args()
     if not args.detections.is_file():
         sys.exit(f"Detections not found: {args.detections}. Run `make detect` first.")
+    cameras_path = args.cameras
+    if cameras_path is None:
+        cameras_path = CAMERA_METADATA if CAMERA_METADATA.is_file() else CAMERA_METADATA_PUBLIC
+        print(f"INFO: camera metadata from {cameras_path.name}")
     merged = merge_data(
         pd.read_csv(args.detections),
-        _read_optional(args.cameras),
+        _read_optional(cameras_path),
         _read_optional(args.weather),
         _read_optional(args.holidays),
         _read_optional(args.traffy),
