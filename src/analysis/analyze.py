@@ -3,6 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, PROCESSED
@@ -22,7 +23,7 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
     if frame.empty:
         raise ValueError("Analytics data contains no valid timestamps or vehicle counts.")
     frame["hour"] = frame["timestamp"].dt.hour
-    frame["is_weekend"] = frame["timestamp"].dt.dayofweek >= 5
+    frame["is_weekend"] = frame["timestamp"].dt.day_of_week >= 5
     if "is_holiday" not in frame:
         frame["is_holiday"] = False
 
@@ -42,6 +43,14 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
         .rename(columns={"vehicle_count": "mean_vehicle_count"})
     )
     day_type.to_csv(output_dir / "day_type_comparison.csv", index=False)
+
+    conditions = condition_adjusted_comparisons(frame)
+    conditions.to_csv(output_dir / "condition_adjusted_comparisons.csv", index=False)
+    mix = vehicle_mix(frame)
+    mix.to_csv(output_dir / "vehicle_mix.csv", index=False)
+    daily_coverage, hourly_coverage = collection_coverage(frame)
+    daily_coverage.to_csv(output_dir / "daily_coverage.csv", index=False)
+    hourly_coverage.to_csv(output_dir / "hourly_coverage.csv", index=False)
 
     if "precipitation_mm" in frame:
         weather_rows = frame.dropna(subset=["precipitation_mm"]).copy()
@@ -117,6 +126,10 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
         "camera_clusters": clusters,
         "camera_peak_hours": peak,
         "traffy_correlations": traffy,
+        "condition_adjusted_comparisons": conditions,
+        "vehicle_mix": mix,
+        "daily_coverage": daily_coverage,
+        "hourly_coverage": hourly_coverage,
     }
     if accidents is not None and not accidents.empty:
         comparison = accident_traffic_comparison(frame, accidents)
@@ -125,7 +138,185 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
         correlations.to_csv(output_dir / "bma_accident_traffic_correlations.csv", index=False)
         outputs["bma_accident_traffic_comparison"] = comparison
         outputs["bma_accident_traffic_correlations"] = correlations
+    findings_path = output_dir / "key_findings.md"
+    write_key_findings(frame, outputs, findings_path)
+    outputs["key_findings"] = findings_path
     return outputs
+
+
+def condition_adjusted_comparisons(frame: pd.DataFrame, bootstrap_samples: int = 5000) -> pd.DataFrame:
+    """Compare rain and weekend conditions within the same camera and hour.
+
+    Each camera contributes one paired effect after averaging its matched hours.
+    Confidence intervals resample cameras, avoiding image-level pseudoreplication.
+    """
+    columns = [
+        "factor", "reference", "comparison", "matched_cameras", "matched_camera_hour_cells",
+        "reference_mean_vehicle_count", "comparison_mean_vehicle_count", "mean_difference",
+        "mean_difference_pct", "ci95_low", "ci95_high",
+    ]
+    rows = []
+    specs = []
+    if "precipitation_mm" in frame:
+        specs.append((
+            "rain", "dry", "rain", frame["precipitation_mm"].gt(0),
+            frame["precipitation_mm"].notna(),
+        ))
+    if "is_weekend" in frame:
+        specs.append((
+            "day_type", "workday", "weekend", frame["is_weekend"].fillna(False),
+            pd.Series(True, index=frame.index),
+        ))
+
+    for factor, reference, comparison, comparison_mask, eligible_mask in specs:
+        subset = frame[["camera_id", "hour", "vehicle_count"]].copy()
+        subset = subset[subset["hour"] < 21]
+        subset = subset.loc[eligible_mask.reindex(subset.index).fillna(False)]
+        subset["condition"] = np.where(
+            comparison_mask.reindex(subset.index).fillna(False), comparison, reference
+        )
+        cell_means = subset.groupby(["camera_id", "hour", "condition"])["vehicle_count"].mean()
+        paired = cell_means.unstack("condition").dropna(subset=[reference, comparison])
+        if paired.empty:
+            continue
+        per_camera = paired.groupby(level="camera_id")[[reference, comparison]].mean()
+        delta = per_camera[comparison] - per_camera[reference]
+        estimate = float(delta.mean())
+        baseline = float(per_camera[reference].mean())
+        rng = np.random.default_rng(42)
+        samples = rng.choice(delta.to_numpy(), size=(bootstrap_samples, len(delta)), replace=True).mean(axis=1)
+        low, high = np.quantile(samples, [0.025, 0.975])
+        rows.append(
+            {
+                "factor": factor,
+                "reference": reference,
+                "comparison": comparison,
+                "matched_cameras": len(per_camera),
+                "matched_camera_hour_cells": len(paired),
+                "reference_mean_vehicle_count": baseline,
+                "comparison_mean_vehicle_count": float(per_camera[comparison].mean()),
+                "mean_difference": estimate,
+                "mean_difference_pct": (estimate / baseline * 100) if baseline else np.nan,
+                "ci95_low": float(low),
+                "ci95_high": float(high),
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
+
+
+def vehicle_mix(data: pd.DataFrame) -> pd.DataFrame:
+    """Summarize detector counts by vehicle class and share of all detections."""
+    columns = ["vehicle_class", "detections", "share_pct"]
+    classes = [column for column in ("car", "motorcycle", "bus", "truck") if column in data]
+    if not classes:
+        return pd.DataFrame(columns=columns)
+    totals = data[classes].apply(pd.to_numeric, errors="coerce").sum().clip(lower=0)
+    denominator = totals.sum()
+    return pd.DataFrame(
+        [
+            {
+                "vehicle_class": name,
+                "detections": int(value),
+                "share_pct": (float(value) / denominator * 100) if denominator else np.nan,
+            }
+            for name, value in totals.items()
+        ],
+        columns=columns,
+    )
+
+
+def collection_coverage(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Show daily and hourly image/camera coverage to expose sparse periods."""
+    rows = frame.copy()
+    rows["date"] = rows["timestamp"].dt.strftime("%Y-%m-%d")
+    rows["hour"] = rows["timestamp"].dt.hour
+    daily = (
+        rows.groupby("date", as_index=False)
+        .agg(image_count=("vehicle_count", "size"), camera_count=("camera_id", "nunique"))
+        .sort_values("date")
+    )
+    hourly = (
+        rows.groupby("hour", as_index=False)
+        .agg(image_count=("vehicle_count", "size"), camera_count=("camera_id", "nunique"))
+        .sort_values("hour")
+    )
+    return daily, hourly
+
+
+def write_key_findings(frame: pd.DataFrame, outputs: dict, output_path: Path) -> None:
+    """Write a concise, reproducible narrative from the analysis tables."""
+    cameras = int(frame["camera_id"].nunique())
+    start = frame["timestamp"].min()
+    end = frame["timestamp"].max()
+    dates = int(frame["timestamp"].dt.date.nunique())
+    peak_rows = frame.assign(hour=frame["timestamp"].dt.hour)
+    valid_peak = peak_rows.loc[peak_rows["hour"] < 21].groupby("hour")["vehicle_count"].mean()
+    peak_hour = int(valid_peak.idxmax()) if not valid_peak.empty else None
+    peak_mean = float(valid_peak.max()) if not valid_peak.empty else np.nan
+
+    conditions = outputs["condition_adjusted_comparisons"]
+    mix = outputs["vehicle_mix"]
+    lines = [
+        "# Key findings",
+        "",
+        f"Analysis covers **{len(frame):,} images from {cameras} cameras over {dates} days**, "
+        f"from {start:%Y-%m-%d %H:%M} through {end:%Y-%m-%d %H:%M}.",
+        "",
+        "## Traffic patterns",
+    ]
+    if peak_hour is not None:
+        lines.append(
+            f"- Average detections peak at **{peak_hour:02d}:00** ({peak_mean:.2f} vehicles per image), "
+            "excluding the sparsely sampled 21:00 hour."
+        )
+    if not mix.empty:
+        top = mix.loc[mix["share_pct"].idxmax()]
+        lines.append(
+            f"- Cars are the largest detector class at **{top['share_pct']:.1f}%** of class detections. "
+            "These are model detections, not calibrated traffic volume."
+        )
+    lines.extend(["", "## Matched comparisons", ""])
+    for row in conditions.itertuples(index=False):
+        direction = "higher" if row.mean_difference > 0 else "lower"
+        lines.append(
+            f"- {row.comparison.title()} vs. {row.reference}: camera/hour-matched mean is "
+            f"**{abs(row.mean_difference):.2f} {direction} vehicles per image** "
+            f"({row.mean_difference_pct:+.1f}%; camera-bootstrap 95% CI "
+            f"{row.ci95_low:+.2f} to {row.ci95_high:+.2f}; {row.matched_cameras} cameras, "
+            f"{row.matched_camera_hour_cells:,} matched camera-hour cells)."
+        )
+    daily = outputs["daily_coverage"]
+    if not daily.empty:
+        min_day = daily.loc[daily["image_count"].idxmin()]
+        lines.append(
+            f"- Collection is uneven by day: **{min_day['date']}** has the fewest images "
+            f"({int(min_day['image_count']):,}) despite coverage from {int(min_day['camera_count'])} cameras."
+        )
+    lines.extend(["", "## External context and limits", ""])
+    accident_corr = outputs.get("bma_accident_traffic_correlations")
+    if accident_corr is not None and not accident_corr.empty:
+        total = accident_corr.loc[accident_corr["accident_measure"] == "total_accidents"]
+        if not total.empty:
+            row = total.iloc[0]
+            lines.append(
+                f"- BMA total accidents have Spearman r={row['spearman_r']:.2f} across "
+                f"{int(row['time_bins'])} matched bins; this is a weak association, not evidence that "
+                "higher camera counts cause more crashes.",
+            )
+    traffy = outputs.get("traffy_correlations")
+    if traffy is not None and not traffy.empty:
+        strongest = traffy.loc[traffy["spearman_r"].abs().idxmax()]
+        lines.append(
+            f"- The strongest nearby Traffy feature is {strongest['feature']} "
+            f"(Spearman r={strongest['spearman_r']:.2f}, {int(strongest['camera_count'])} cameras). "
+            "Complaints measure reporting as well as road conditions."
+        )
+    lines.append(
+        "- This collection spans 06:00 to 21:00 on one week, with only two weekend days. The matched "
+        "intervals describe camera-to-camera uncertainty, not variation across weeks; they do not "
+        "establish causal effects or describe overnight and seasonal patterns."
+    )
+    output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def traffy_correlations(frame: pd.DataFrame) -> pd.DataFrame:

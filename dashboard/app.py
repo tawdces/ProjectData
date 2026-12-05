@@ -35,6 +35,10 @@ cluster_path = analysis_dir / "camera_clusters.csv"
 clusters = pd.read_csv(cluster_path) if cluster_path.is_file() else None
 
 st.caption(f"Dataset: `{data_path.name}` | Images: {len(data):,}")
+findings_path = analysis_dir / "key_findings.md"
+if findings_path.is_file():
+    with st.expander("Key findings and interpretation", expanded=False):
+        st.markdown(findings_path.read_text(encoding="utf-8"))
 cameras = sorted(data["camera_id"].dropna().astype(str).unique())
 selected_cameras = st.sidebar.multiselect("Camera", cameras, default=cameras)
 filtered = data[data["camera_id"].astype(str).isin(selected_cameras)].copy()

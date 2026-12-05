@@ -8,7 +8,7 @@ Python pipeline and Streamlit dashboard for exploring traffic patterns from Bang
 2. **Clean** removes unreadable, near-black, and byte-identical duplicate images per camera. A progress bar reports scan progress.
 3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
 4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, Thai public holidays, and nearby Traffy Fondue citizen complaints.
-5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality and complaint correlations, BMA accident/traffic comparisons, and camera clusters.
+5. **Analyze** exports per-camera peaks, camera/hour-matched rain and weekend comparisons, vehicle mix and coverage summaries, external-data correlations, a BMA accident/traffic comparison, and a generated key-findings report.
 6. **Dashboard** visualizes traffic over time, peaks, weather, BMA accident counts, clusters, and camera locations.
 
 Vehicle counts are detections per image, not calibrated road density. Congestion labels use a simple per-image threshold (low ≤10, moderate 11–25, high >25); calibrate these for camera view, road geometry, and detection performance before interpreting them.
@@ -159,6 +159,8 @@ The collector writes:
 
 `make analyze` joins vehicle counts and accident counts by date and 3-hour time bin. It first averages detections within each camera, then averages across cameras so cameras with more images do not dominate the comparison. It writes `data/processed/bma_accident_traffic_comparison.csv` and descriptive Spearman correlations to `data/processed/bma_accident_traffic_correlations.csv`. The public district summaries omit some accidents that lack a district assignment; the daily CSV reports this gap, and the district CSV fills zero rows for districts represented elsewhere in the selected date range. Accident counts are citywide summaries while vehicle counts represent the project's camera network, so interpret these as temporal associations, not local causal effects. To set a collection range explicitly, run `python -m src.external.bma_accidents --start 2026-08-25 --end 2026-08-31`.
 
+The analysis also writes `condition_adjusted_comparisons.csv` (rain and weekend contrasts matched within camera and hour, with camera-bootstrap intervals), `vehicle_mix.csv`, `daily_coverage.csv`, `hourly_coverage.csv`, and `key_findings.md`. The findings report is also shown in the dashboard. These summaries describe this collection only: it covers one week, has only two weekend days, and the bootstrap intervals capture variation across cameras rather than across days or weeks. Vehicle detections are not calibrated traffic volume, and the comparisons are observational.
+
 The unsharded `make all` target remains available for a single-machine full run with the default YOLOv8 detector; it explicitly uses `detections.csv`. For the team/sharded YOLO11m workflow, use the commands above instead.
 
 ## Rerun detection with a larger YOLO model
@@ -223,7 +225,7 @@ $env:TRAFFIC_ANALYTICS = "data/processed/dev_traffic_analytics.csv"
 python -m streamlit run dashboard/app.py
 ```
 
-When BMA accident comparison outputs are available, the dashboard also shows a scatter plot by date/time bin and its descriptive correlations.
+The dashboard shows the generated key findings and, when BMA accident comparison outputs are available, a scatter plot by date/time bin and its descriptive correlations.
 
 ### YOLO Viewer page
 
