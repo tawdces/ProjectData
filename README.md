@@ -7,8 +7,8 @@ Python pipeline and Streamlit dashboard for exploring traffic patterns from Bang
 1. **Ingest** scans images and parses `camera_id` and Bangkok-local timestamps from filenames or EXIF.
 2. **Clean** removes unreadable, near-black, and byte-identical duplicate images per camera. A progress bar reports scan progress.
 3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
-4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, and Thai public holidays.
-5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality correlations, and camera clusters.
+4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, Thai public holidays, and nearby Traffy Fondue citizen complaints.
+5. **Analyze** exports per-camera peak hours, workday/weekend/holiday and rain comparisons, air-quality correlations, complaint correlations, and camera clusters.
 6. **Dashboard** visualizes traffic over time, peaks, weather, clusters, and camera locations.
 
 Vehicle counts are detections per image, not calibrated road density. Congestion labels use a simple per-image threshold (low ≤10, moderate 11–25, high >25); calibrate these for camera view, road geometry, and detection performance before interpreting them.
@@ -62,6 +62,7 @@ The default dev target does not fetch external data. To enrich this sample, with
 ```powershell
 python -m src.external.weather --detections data/interim/dev_detections.csv --output data/external/dev_weather.csv
 python -m src.external.holidays --detections data/interim/dev_detections.csv --output data/external/dev_holidays.csv
+python -m src.external.traffy --start 2026-08-25 --end 2026-08-31
 python -m src.merge.merge --detections data/interim/dev_detections.csv --weather data/external/dev_weather.csv --holidays data/external/dev_holidays.csv --output data/processed/dev_traffic_analytics.csv
 python -m src.analysis.analyze --input data/processed/dev_traffic_analytics.csv --output-dir data/processed/dev
 ```
@@ -113,11 +114,23 @@ Continue from merged results (without rerunning full Clean/YOLO):
 ```powershell
 make weather
 make holidays
+make traffy
 make merge
 make analyze
 ```
 
 Weather uses camera coordinates and detection timestamps to call Open-Meteo's historical weather and air-quality APIs; availability and request limits apply. Holidays generates the Thai calendar with the `holidays` package. Weather/AQ comparisons are observational and do not establish causation.
+
+### Traffy Fondue complaints
+
+`make traffy` calls the public Traffy Fondue API (`publicapi.traffy.in.th`) for complaints filed in Bangkok during the detection date range, then counts complaints within 500 m of each camera, overall and by category. It writes:
+
+- `data/external/traffy_tickets.csv`: ticket ID, Bangkok-local timestamp, coordinates, state, and category
+- `data/external/traffy_camera_features.csv`: one row per camera with `traffy_total_500m` and `traffy_<category>_500m` counts
+
+The API's problem-type fields are empty for these tickets, so categories (`traffic`, `flooding`, `obstruction`, `sidewalk`, `streetlight`, `road_surface`, `other`) come from Thai keywords in the description. The description, address, and photo URLs are not stored, because free text can contain personal details. Use `--start`/`--end` to set dates, `--radius` to change the 500 m radius, and `--cached` to rebuild camera counts from the saved tickets without calling the API. Camera coordinates come from `cctv_info.csv`, or `cctv_info_public.csv` when that is absent.
+
+`make merge` joins the camera counts, and `make analyze` writes `traffy_correlations.csv`: the Spearman correlation across cameras between mean vehicles detected and nearby complaints. Complaint counts reflect reporting behaviour as well as road conditions, so treat these as associations.
 
 The unsharded `make all` target remains available for a single-machine full run, but **do not use it when the team is processing separate camera shards**; use `make split-shards`, `make run-shard` per worker, then `make merge-shards`.
 

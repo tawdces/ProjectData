@@ -18,6 +18,9 @@ holidays:
 weather:
 	$(PY) -m src.external.weather
 
+traffy:
+	$(PY) -m src.external.traffy
+
 merge:
 	$(PY) -m src.merge.merge
 
@@ -48,8 +51,10 @@ all:
 	$(MAKE) ingest
 	$(MAKE) clean
 	$(MAKE) detect
+	$(MAKE) weather
 	$(MAKE) holidays
+	$(MAKE) traffy
 	$(MAKE) merge
 	$(MAKE) analyze
 
-.PHONY: all ingest check clean detect holidays weather merge analyze dev-test split-shards run-shard merge-shards dashboard
+.PHONY: all ingest check clean detect holidays weather traffy merge analyze dev-test split-shards run-shard merge-shards dashboard

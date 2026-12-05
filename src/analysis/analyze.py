@@ -106,6 +106,9 @@ def analyze(data: pd.DataFrame, output_dir: Path):
         .rename(columns={"hour": "peak_hour", "vehicle_count": "mean_vehicle_count"})
     )
     peak.to_csv(output_dir / "camera_peak_hours.csv", index=False)
+
+    traffy = traffy_correlations(frame)
+    traffy.to_csv(output_dir / "traffy_correlations.csv", index=False)
     return {
         "hourly_patterns": hourly,
         "day_type_comparison": day_type,
@@ -113,7 +116,37 @@ def analyze(data: pd.DataFrame, output_dir: Path):
         "air_quality_correlations": air_quality,
         "camera_clusters": clusters,
         "camera_peak_hours": peak,
+        "traffy_correlations": traffy,
     }
+
+
+def traffy_correlations(frame: pd.DataFrame) -> pd.DataFrame:
+    """Spearman correlation, across cameras, of mean vehicles vs. nearby complaint counts."""
+    columns = ["feature", "spearman_r", "camera_count", "mean_complaints"]
+    features = [column for column in frame.columns if column.startswith("traffy_")]
+    if not features:
+        return pd.DataFrame(columns=columns)
+    per_camera = frame.groupby("camera_id").agg(
+        mean_vehicle_count=("vehicle_count", "mean"), **{f: (f, "first") for f in features}
+    )
+    rows = []
+    for feature in features:
+        paired = per_camera[["mean_vehicle_count", feature]].dropna()
+        ranked = paired.rank()
+        r = (
+            ranked["mean_vehicle_count"].corr(ranked[feature])
+            if len(paired) >= 3 and paired[feature].nunique() > 1
+            else float("nan")
+        )
+        rows.append(
+            {
+                "feature": feature,
+                "spearman_r": r,
+                "camera_count": len(paired),
+                "mean_complaints": paired[feature].mean(),
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
 
 
 def main():

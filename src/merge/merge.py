@@ -1,11 +1,11 @@
-"""Stage 5 - join detections with camera metadata, hourly weather, and holidays."""
+"""Stage 5 - join detections with camera metadata, hourly weather, holidays, and Traffy complaints."""
 import argparse
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-from src.config import ANALYTICS, CAMERA_METADATA, DETECTIONS, HOLIDAYS, WEATHER
+from src.config import ANALYTICS, CAMERA_METADATA, DETECTIONS, HOLIDAYS, TRAFFY_FEATURES, WEATHER
 
 
 def merge_data(
@@ -13,6 +13,7 @@ def merge_data(
     cameras: pd.DataFrame | None = None,
     weather: pd.DataFrame | None = None,
     holidays: pd.DataFrame | None = None,
+    traffy: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     required = {"camera_id", "timestamp", "vehicle_count"}
     missing = required - set(detections.columns)
@@ -73,6 +74,16 @@ def merge_data(
     else:
         result["holiday_name"] = pd.NA
     result["is_holiday"] = result["holiday_name"].notna()
+
+    if traffy is not None and not traffy.empty:
+        if "camera_id" not in traffy:
+            raise ValueError("Traffy camera features must contain camera_id.")
+        if traffy["camera_id"].duplicated().any():
+            raise ValueError("Traffy camera features must have at most one row per camera_id.")
+        feature_columns = [column for column in traffy.columns if column.startswith("traffy_")]
+        result = result.merge(
+            traffy[["camera_id", *feature_columns]], on="camera_id", how="left", validate="many_to_one"
+        )
     return result
 
 
@@ -89,6 +100,7 @@ def main():
     parser.add_argument("--cameras", type=Path, default=CAMERA_METADATA)
     parser.add_argument("--weather", type=Path, default=WEATHER)
     parser.add_argument("--holidays", type=Path, default=HOLIDAYS)
+    parser.add_argument("--traffy", type=Path, default=TRAFFY_FEATURES)
     parser.add_argument("--output", type=Path, default=ANALYTICS)
     args = parser.parse_args()
     if not args.detections.is_file():
@@ -98,6 +110,7 @@ def main():
         _read_optional(args.cameras),
         _read_optional(args.weather),
         _read_optional(args.holidays),
+        _read_optional(args.traffy),
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     merged.to_csv(args.output, index=False)
