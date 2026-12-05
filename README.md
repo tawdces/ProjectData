@@ -39,6 +39,12 @@ Use Python 3.10 or newer and install dependencies:
 python -m pip install -r requirements.txt
 ```
 
+`requirements.txt` pins PyTorch and adds the PyTorch CUDA 12.6 package index, so pip installs the NVIDIA GPU build instead of the CPU-only one (the GPU build also runs without a GPU). Check that YOLO can use the GPU:
+
+```powershell
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
 GNU Make is used by the commands below. The first YOLO run downloads the model weights automatically; `*.pt` files are ignored by git.
 
 ## Development dataset: 1,000-image test
@@ -138,13 +144,14 @@ The unsharded `make all` target remains available for a single-machine full run,
 
 The merged results use `yolov8n.pt`, which misses many small, distant, and night-time vehicles. To rerun YOLO on all 61,319 cleaned images with another model on a computer with an NVIDIA GPU, without touching the team's `detections.csv`:
 
-1. Install PyTorch with CUDA **before** the requirements, or pip installs the CPU build, then check the GPU is visible:
+1. Install the requirements (they include the CUDA build of PyTorch) and check the GPU is visible:
 
    ```powershell
-   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
    pip install -r requirements.txt
    python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
    ```
+
+   If this prints `False` because an older CPU build was already installed, run `pip install --force-reinstall -r requirements.txt`.
 
 2. Put all 100 camera folders under `data/raw/images/cctv_images/<camera_id>/`, then check none is missing (expect `missing 0`):
 

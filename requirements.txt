@@ -1,8 +1,23 @@
-pandas
+# PyTorch for YOLO, built for NVIDIA GPUs (CUDA 12.6). The extra index plus the
+# pinned versions make pip pick the CUDA build on Windows/Linux instead of the
+# CPU-only build from PyPI. The CUDA build also runs on computers without a GPU.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1
+torchvision==0.29.1
+
+# Detection
+ultralytics>=8.3        # 8.3+ provides the yolo11 models
+
+# Data and analysis
+numpy
+pandas>=2.0             # ISO8601 timestamp parsing
 pillow
-tqdm
-requests
-ultralytics
 scikit-learn
-streamlit
+tqdm
+
+# External data
+requests
 holidays
+
+# Dashboard
+streamlit>=1.50
