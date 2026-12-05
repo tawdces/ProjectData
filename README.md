@@ -140,7 +140,7 @@ The unsharded `make all` target remains available for a single-machine full run,
 make dashboard
 ```
 
-When dev analytics exist, the dashboard defaults to `data/processed/dev_traffic_analytics.csv` and loads cluster results from `data/processed/dev/`. Otherwise it loads `data/processed/traffic_analytics.csv`. To explicitly select a dataset in PowerShell:
+When full analytics exist, the dashboard defaults to `data/processed/traffic_analytics.csv`. If the full table does not exist, it falls back to `data/processed/dev_traffic_analytics.csv` and reads cluster results from `data/processed/dev/`. To explicitly select a dataset in PowerShell:
 
 ```powershell
 $env:TRAFFIC_ANALYTICS = "data/processed/dev_traffic_analytics.csv"

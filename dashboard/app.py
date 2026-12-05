@@ -14,10 +14,11 @@ st.caption(
     "Traffic/weather comparisons are observational, not causal."
 )
 
-default_data = DEV_ANALYTICS if DEV_ANALYTICS.is_file() else ANALYTICS
-data_path = Path(os.environ.get("TRAFFIC_ANALYTICS", str(default_data)))
+default_data = ANALYTICS if ANALYTICS.is_file() else DEV_ANALYTICS
+configured_data = os.environ.get("TRAFFIC_ANALYTICS", "").strip()
+data_path = Path(configured_data) if configured_data else default_data
 if not data_path.is_file():
-    st.error(f"Analytics data not found: {data_path}. Run `make dev-test` first.")
+    st.error(f"Analytics data not found: {data_path}. Run the pipeline first.")
     st.stop()
 
 data = pd.read_csv(data_path, parse_dates=["timestamp"])
