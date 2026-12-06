@@ -12,6 +12,16 @@ Analysis covers **60,815 images from 100 cameras over 7 days**, from 2026-08-25 
 - Weekend vs. workday: camera/hour-matched mean is **1.47 lower vehicles per image** (-20.3%; camera-bootstrap 95% CI -1.68 to -1.28; 100 cameras, 1,500 matched camera-hour cells).
 - Collection is uneven by day: **2026-08-27** has the fewest images (7,367) despite coverage from 100 cameras.
 
+## New insights
+
+- **The weekend drop is a commuting effect.** Weekend vs. workday detections, matched within camera and hour (camera-bootstrap 95% CI): morning (06:00-08:59) -41.1% [-45.0 to -37.4]; midday (10:00-14:59) -2.7% [-5.2 to -0.0]; evening (15:00-18:59) -27.5% [-31.1 to -23.9]. Midday traffic is about the same on both day types, so the overall weekend gap comes from the rush hours.
+- **Busy cameras stay busy.** Camera rankings by mean detections correlate at Spearman 0.94 on average between any two dates (lowest 0.89, 21 date pairs): location explains far more than the day does. Busiest: camera 112 (near the police box on Thiam Ruam Mit Road), 17.1 per frame, 90% of frames moderate or high; camera 11 (Traffic Lights near Soi Rajavithi 6 on Rajavithi Road), 16.2 per frame, 83% of frames moderate or high; camera 277 (Footbridge near Soi Rang Nam on Phayathai Road), 15.7 per frame, 87% of frames moderate or high.
+- **The detected mix changes after dark.** Share of detections before 19:00 vs. 19:00-20:59: trucks 14.7% to 5.2% (lower at 98 of 100 cameras); motorcycles 9.4% to 4.2% (lower at 92 of 100 cameras); cars 71.8% to 85.9% (higher at 94 of 100 cameras). Small, unlit motorcycles are harder to detect at night, so part of this shift is likely a detection effect rather than a change in who is on the road.
+
+## Data quality
+
+- The clean stage rejected 504 frames (504 white). All-white frames fall between 07:15 and 08:45, in one short capture round per day across up to 100 cameras: a collection problem, not faulty cameras. YOLO counted nothing on them, so they would have made the morning look quieter than it was.
+
 ## Count regression (exploratory)
 
 - Negative binomial model of detections per camera/date/hour cell (10,305 cells, 100 cameras, 7 dates), with images per cell as exposure and camera and hour fixed effects. Overdispersion: Pearson dispersion 4.63 under Poisson vs. 1.13 under the negative binomial.

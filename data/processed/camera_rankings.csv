@@ -1,0 +1,101 @@
+camera_id,rank,mean_vehicle_count,images,busy_share_pct,location
+112,1,17.080858085808583,606,89.76897689768977,near the police box on Thiam Ruam Mit Road
+11,2,16.17940199335548,602,83.38870431893687,Traffic Lights near Soi Rajavithi 6 on Rajavithi Road
+277,3,15.72636815920398,603,86.56716417910447,Footbridge near Soi Rang Nam on Phayathai Road
+75,4,13.057755775577558,606,72.77227722772277,Under the overpass on Narathiwas Road
+68,5,12.907438016528925,605,67.93388429752066,In front of bangkokbank Worachak Branch on Worachak Road
+1112,6,12.616915422885572,603,69.81757877280266,Sutthisan Intersection
+26,7,12.52675585284281,598,71.23745819397993,Near Pao Leng Pharmacy on Mahai Sawan Road (Inbound)
+124,8,12.350993377483444,604,71.68874172185431,Central barrier near the police box on Ratchadaphisek Road
+1195,9,12.079734219269103,602,66.77740863787376,Near the police box on Mahai Sawan Road (Inbound)
+604,10,11.695867768595042,605,61.48760330578512,Silom-Naradhiwas Intersection
+150,11,11.361736334405144,622,62.37942122186495,Footbridge near Samsenwittayalai School on Rama 6 Road
+595,12,11.285,600,56.333333333333336,Ban Khaek Juncion
+256,13,11.28171334431631,607,55.6836902800659,Footbridge near Soi Phetchaburi 27 on Phetchaburi Road
+1103,14,10.933993399339935,606,54.62046204620462,17/5000 Ratchada-Ratchaphruek Intersection
+599,15,10.235584843492587,607,49.42339373970346,Surasak Intersection
+542,16,9.870646766169154,603,40.6301824212272,Chit Lom Intersection
+250,17,9.772652388797365,607,41.680395387149915,Footbridge near Soi Phetchaburi 38 on Phetchaburi Road
+432,18,9.656957928802589,618,46.601941747572816,Pathum Wan Intersection
+188,19,9.533772652388798,607,42.833607907743,Footbridge near Soi Rama 3 Soi68 on Rama 3 Road
+139,20,9.105785123966943,605,41.98347107438016,Footbridge in front of Horwang School on Phahon Yothin Road
+1589,21,9.069192751235585,607,41.02141680395387,None
+569,22,9.046204620462046,606,38.11881188118812,Jor Por Ror Intersection
+36,23,8.95973154362416,596,38.08724832214765,Near the police box and BRT Ratchapruek Station on Ratchapruek Road
+119,24,8.79734219269103,602,33.222591362126245,Ratchada-Sutthisan Intersection
+194,25,8.618421052631579,608,37.82894736842105,Footbridge near Entrance to Soi Convent on South Sathorn Road
+1132,26,8.51158940397351,604,34.93377483443709,The flyover in front of Wat Suwan
+32,27,8.408264462809917,605,28.595041322314053,Bang Yi Rue Intersection on Phetkasem Road
+1078,28,8.358333333333333,600,33.33333333333333,The flyover in front of Wat Suwan
+18,29,8.35702479338843,605,35.53719008264463,Saphan Daeng Intersection
+118,30,8.309090909090909,605,33.88429752066116,Ratchada-Sutthisan Intersection
+169,31,8.246280991735537,605,30.57851239669421,Footbridge in front of Wat Sao Hin Near Soi Wong Sawang 3 on Wong Sawang Road
+630,32,8.167218543046358,604,33.27814569536424,Gesagomon Intersection
+938,33,8.12624584717608,602,31.893687707641195,connect BMAcctv
+251,34,7.734323432343234,606,28.217821782178216,Footbridge near Dishongsaram Temple on Phetchaburi Road
+120,35,7.683168316831683,606,21.287128712871286,Ratchada-Sutthisan Intersection
+363,36,7.660033167495854,603,20.398009950248756,Khatdusit Intersection
+219,37,7.658940397350993,604,24.834437086092713,Footbridge near Soi Ratchadaphisek 14 on Ratchadaphisek Road
+1070,38,7.475247524752476,606,22.112211221122113,Footbridge near Soi Phahon Yothin 18/2 on Phahon Yothin Road
+125,39,7.326158940397351,604,25.33112582781457,Central barrier near the police box on Ratchadaphisek Road
+224,40,7.325,600,25.0,Footbridge near The Criminal Court on Ratchadaphisek Road
+82,41,7.095709570957096,606,23.927392739273927,Footbridge near Soi Ratchaprarop 3 on Ratchaprarop Road
+913,42,6.941471571906354,598,19.732441471571907,connect BMAcctv
+1804,43,6.930756843800322,621,23.67149758454106,On Nut Road
+395,44,6.916943521594685,602,18.6046511627907,Sao Chingcha Intersection
+1408,45,6.884488448844884,606,17.986798679867988,Central barrier in front of Cyber World Tower on Thiam Ruam Mit Road
+211,46,6.836633663366337,606,17.491749174917494,Footbridge near Soi Ratchadaphisek 3 on Ratchadaphisek Road
+178,47,6.714759535655058,603,20.23217247097844,Footbridge in front of PHYATHAI HOSPITAL 2 on Phahon Yothin Road
+500,48,6.625412541254126,606,16.5016501650165,Pra Tu Num Intersection
+136,49,6.482644628099173,605,11.40495867768595,Footbridge near Big C Extra Entrance to Soi Lat Phrao 7 on Lat Phrao Road
+135,50,6.442786069651741,603,21.06135986733002,Footbridge in front of Toyota Sure on Ratchadaphisek Road
+137,51,6.394389438943894,606,14.026402640264028,Footbridge near Big C Extra Entrance to Soi Lat Phrao 7 on Lat Phrao Road
+177,52,6.32013201320132,606,3.7953795379537953,Footbridge in front of Chatuchak Park on Phahon Yothin Road
+572,53,6.276033057851239,605,20.0,Jor Por Ror Intersection
+158,54,6.188741721854305,604,18.37748344370861,Footbridge near Soi Charoen Nakhon 46 on Charoen Nakhon Road
+186,55,6.186046511627907,602,9.136212624584719,Directional sign to Rama 3 Bridge on Ratchadaphisek Road
+301,56,6.148760330578512,605,7.6033057851239665,Aoo Tong Nok Intersection
+1368,57,6.12396694214876,605,13.388429752066116,Lan Phra Rup Intersection
+412,58,6.024793388429752,605,6.6115702479338845,Phra Athit Road
+332,59,5.996705107084019,607,9.060955518945635,Rat Cha Wat Intersection
+123,60,5.791390728476821,604,6.291390728476822,Central barrier near the police box on Ratchadaphisek Road
+915,61,5.597682119205298,604,11.092715231788079,connect BMAcctv
+1188,62,5.555371900826446,605,17.024793388429753,Ratchathewi Intersection
+215,63,5.425496688741722,604,9.7682119205298,Footbridge near Soi Ratchadaphisek 7 on Ratchadaphisek Road
+546,64,5.41887417218543,604,7.28476821192053,Panichayakarn junction
+1071,65,5.403654485049834,602,8.13953488372093,Central barrier near Soi Phahon Yothin 18 on Kamphaeng Phet Road
+1361,66,5.259504132231405,605,6.9421487603305785,In front of The Bank of Thailand: BOT on Sam Sen Road
+88,67,5.173044925124792,601,9.484193011647255,Chan-Sathu Pradit Intersection Intersection
+603,68,5.075250836120401,598,4.1806020066889635,Silom-Naradhiwas Intersection
+70,69,5.044554455445544,606,4.455445544554455,"Near Thanachart Bank Public Company Limited,Branch Bang Khunphrom on Sam Sen Road"
+1028,70,4.978583196046128,607,4.942339373970346,Red Bridge Intersection
+230,71,4.759136212624584,602,7.475083056478406,Entrance to Soi Ranong 2 on Rama 5 Road
+414,72,4.587064676616915,603,2.4875621890547266,Below/Under Phra Phuttha Yodfa Bridge (Memorial Bridge)
+576,73,4.473597359735973,606,4.455445544554455,Bang Lamphu Intersection
+228,74,4.446102819237147,603,8.45771144278607,In front of Klang Hospital on Luang Road
+141,75,4.4,605,7.2727272727272725,Footbridge in front of PTT Public Company Limited near Soi Vibhavadi Rangsit 11 on Vibhavadi Rangsit Road
+1076,76,4.176174496644295,596,7.2147651006711415,Footbridge near Soi Thoet Thai 21 on Ratchaphruek Road
+411,77,4.051155115511551,606,0.49504950495049505,Phra Athit Road
+176,78,4.016501650165017,606,3.7953795379537953,Footbridge in front of Chatuchak Park on Phahon Yothin Road
+212,79,3.9242174629324547,607,10.70840197693575,Footbridge near Big C Ratchadaphisek on Ratchadaphisek Road
+1060,80,3.7239669421487602,605,1.8181818181818181,"In front of Sai Panya School, Krung Kasem Road"
+556,81,3.539473684210526,608,4.276315789473684,Vajira Intersection
+1039,82,3.4387417218543046,604,3.642384105960265,Near the police box on Rama 4 Road (Inbound)
+239,83,3.3844884488448845,606,4.9504950495049505,Footbridge near Triamudomsuksa School on Phayathai Road
+371,84,3.338815789473684,608,0.8223684210526315,Thewet Intersection
+126,85,3.3311258278145695,604,1.8211920529801324,Near Soi Lat Phrao 30 on Lat Phrao Road
+529,86,3.266115702479339,605,0.8264462809917356,Henri Dunant Intersection
+413,87,3.228855721393035,603,0.4975124378109453,Tanao Road
+179,88,3.1804635761589406,604,1.1589403973509933,Footbridge in front of PHYATHAI HOSPITAL 2 on Phahon Yothin Road
+225,89,3.155887230514096,603,1.9900497512437811,Footbridge near The Criminal Court on Ratchadaphisek Road
+196,90,3.117056856187291,598,6.856187290969899,Footbridge in front of Makro on Narathiwas Road
+1815,91,3.0214168039538714,607,0.0,Rama 9 Intersection
+233,92,3.009966777408638,602,4.817275747508306,Opposite Chitralada Palace on Rama 5 Road
+1063,93,2.638474295190713,603,2.9850746268656714,Opposite Chitralada Palace
+1362,94,2.5858085808580857,606,1.65016501650165,Nakhon Chai Si Intersection
+619,95,2.251655629139073,604,0.9933774834437087,Pathum Wan Intersection
+370,96,2.1303630363036303,606,0.0,Thewet Intersection
+127,97,1.5799011532125207,607,0.0,Near Soi Lat Phrao 30 on Lat Phrao Road
+206,98,1.4958540630182422,603,0.16583747927031509,Footbridge near Soi Narathiwas 20 on Narathiwas Road
+170,99,1.3151815181518152,606,0.49504950495049505,Footbridge near Nawati Somdet Ya Hospital on Phahon Yothin Road
+939,100,0.6083333333333333,600,0.16666666666666669,connect BMAcctv

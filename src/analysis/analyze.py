@@ -7,6 +7,13 @@ import numpy as np
 import pandas as pd
 
 from src.analysis.brightness import brightness_check, camera_brightness
+from src.analysis.insights import (
+    camera_rankings,
+    evening_vehicle_mix,
+    rank_stability,
+    vehicle_mix_by_hour,
+    weekend_by_period,
+)
 from src.analysis.models import (
     camera_level_table,
     cluster_profiles,
@@ -18,7 +25,7 @@ from src.analysis.models import (
     shape_profiles,
     spatial_autocorrelation,
 )
-from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, IMAGE_LUMINANCE, PROCESSED
+from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, IMAGE_LUMINANCE, PROCESSED, REJECTED_IMAGES
 
 CLUSTER_COUNT = 4
 
@@ -30,6 +37,7 @@ def analyze(
     cluster_resamples: int = 50,
     spatial_permutations: int = 999,
     luminance: pd.DataFrame | None = None,
+    rejected: pd.DataFrame | None = None,
 ):
     required = {"camera_id", "timestamp", "vehicle_count"}
     missing = required - set(data.columns)
@@ -176,6 +184,16 @@ def analyze(
     )
     peak.to_csv(output_dir / "camera_peak_hours.csv", index=False)
 
+    weekend_periods = weekend_by_period(frame)
+    mix_by_hour = vehicle_mix_by_hour(frame)
+    evening_mix = evening_vehicle_mix(frame)
+    rankings = camera_rankings(frame)
+    stability = rank_stability(frame)
+    weekend_periods.to_csv(output_dir / "weekend_by_period.csv", index=False)
+    mix_by_hour.to_csv(output_dir / "vehicle_mix_by_hour.csv", index=False)
+    evening_mix.to_csv(output_dir / "evening_vehicle_mix.csv", index=False)
+    rankings.to_csv(output_dir / "camera_rankings.csv", index=False)
+
     traffy = traffy_correlations(frame)
     traffy.to_csv(output_dir / "traffy_correlations.csv", index=False)
     outputs = {
@@ -196,12 +214,16 @@ def analyze(
         "shape_cluster_validation": shape_validation,
         "shape_cluster_profiles": shape_summary,
         "brightness_check": brightness,
+        "weekend_by_period": weekend_periods,
+        "vehicle_mix_by_hour": mix_by_hour,
+        "evening_vehicle_mix": evening_mix,
+        "camera_rankings": rankings,
         "count_model_effects": effects,
         "count_model_leave_one_date_out": lodo,
         "spatial_autocorrelation": spatial,
         "spatial_hotspots": hotspots,
     }
-    notes = {"count_model": count_model_note}
+    notes = {"count_model": count_model_note, "rank_stability": stability, "rejected": rejected}
     if accidents is not None and not accidents.empty:
         comparison = accident_traffic_comparison(frame, accidents)
         correlations = accident_traffic_correlations(comparison)
@@ -368,6 +390,7 @@ def write_key_findings(
             f"- Collection is uneven by day: **{min_day['date']}** has the fewest images "
             f"({int(min_day['image_count']):,}) despite coverage from {int(min_day['camera_count'])} cameras."
         )
+    lines.extend(_insight_findings(outputs, notes or {}))
     lines.extend(_count_model_findings(outputs["count_model_effects"], (notes or {}).get("count_model")))
     lines.extend(_cluster_findings(outputs["cluster_validation"], outputs["cluster_profiles"]))
     lines.extend(_shape_findings(
@@ -399,6 +422,76 @@ def write_key_findings(
         "establish causal effects or describe overnight and seasonal patterns."
     )
     output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _insight_findings(outputs: dict, notes: dict) -> list[str]:
+    lines = ["", "## New insights", ""]
+    periods = outputs.get("weekend_by_period")
+    if periods is not None and not periods.empty:
+        by = periods.set_index("period")
+        parts = [
+            f"{name.replace('_', ' ')} ({row['hours']}) {row['pct_change']:+.1f}% "
+            f"[{row['ci95_low']:+.1f} to {row['ci95_high']:+.1f}]"
+            for name, row in by.iterrows()
+            if name in ("morning", "midday", "evening")
+        ]
+        lines.append(
+            "- **The weekend drop is a commuting effect.** Weekend vs. workday detections, matched within "
+            "camera and hour (camera-bootstrap 95% CI): " + "; ".join(parts) + ". Midday traffic is about "
+            "the same on both day types, so the overall weekend gap comes from the rush hours."
+        )
+    stability = notes.get("rank_stability") or {}
+    rankings = outputs.get("camera_rankings")
+    if stability.get("date_pairs") and rankings is not None and not rankings.empty:
+        top = rankings.head(3)
+        names = "; ".join(
+            f"camera {row.camera_id}"
+            + (f" ({row.location})" if "location" in rankings and isinstance(row.location, str) else "")
+            + f", {row.mean_vehicle_count:.1f} per frame"
+            + (f", {row.busy_share_pct:.0f}% of frames moderate or high" if "busy_share_pct" in rankings else "")
+            for row in top.itertuples(index=False)
+        )
+        lines.append(
+            f"- **Busy cameras stay busy.** Camera rankings by mean detections correlate at Spearman "
+            f"{stability['mean_spearman']:.2f} on average between any two dates (lowest "
+            f"{stability['min_spearman']:.2f}, {stability['date_pairs']} date pairs): location explains far "
+            f"more than the day does. Busiest: {names}."
+        )
+    evening = outputs.get("evening_vehicle_mix")
+    if evening is not None and not evening.empty:
+        by = evening.set_index("vehicle_class")
+        parts = []
+        for name in ("truck", "motorcycle", "car"):
+            if name not in by.index:
+                continue
+            row = by.loc[name]
+            lower, total = int(row["cameras_lower_in_evening"]), int(row["cameras"])
+            direction, count = ("lower", lower) if row["change_pp"] < 0 else ("higher", total - lower)
+            parts.append(
+                f"{name}s {row['day_share_pct']:.1f}% to {row['evening_share_pct']:.1f}% "
+                f"({direction} at {count} of {total} cameras)"
+            )
+        lines.append(
+            "- **The detected mix changes after dark.** Share of detections before 19:00 vs. 19:00-20:59: "
+            + "; ".join(parts) + ". Small, unlit motorcycles are harder to detect at night, so part of "
+            "this shift is likely a detection effect rather than a change in who is on the road."
+        )
+    rejected = notes.get("rejected")
+    if rejected is not None and not rejected.empty and "reason" in rejected:
+        lines.extend(["", "## Data quality", ""])
+        reasons = ", ".join(f"{count:,} {reason}" for reason, count in rejected["reason"].value_counts().items())
+        text = f"- The clean stage rejected {len(rejected):,} frames ({reasons})."
+        white = rejected["reason"].eq("white")
+        clock = pd.to_datetime(rejected.loc[white, "timestamp"], errors="coerce").dropna().dt.strftime("%H:%M")
+        if not clock.empty:
+            text += (
+                f" All-white frames fall between {clock.min()} and {clock.max()}, in "
+                f"one short capture round per day across up to {rejected.loc[white, 'camera_id'].nunique()} "
+                "cameras: a collection problem, not faulty cameras. YOLO counted nothing on them, so they "
+                "would have made the morning look quieter than it was."
+            )
+        lines.append(text)
+    return lines
 
 
 def _count_model_findings(effects: pd.DataFrame, note: str | None) -> list[str]:
@@ -692,7 +785,12 @@ def main():
         luminance = pd.read_csv(luminance_path)
     else:
         print("INFO: image luminance samples not found; run `make luminance` for the darkness check.")
-    outputs = analyze(pd.read_csv(args.input), args.output_dir, accidents=accidents, luminance=luminance)
+    rejected = None
+    if args.input.resolve() == ANALYTICS.resolve() and REJECTED_IMAGES.is_file():
+        rejected = pd.read_csv(REJECTED_IMAGES)
+    outputs = analyze(
+        pd.read_csv(args.input), args.output_dir, accidents=accidents, luminance=luminance, rejected=rejected
+    )
     print(f"wrote analysis tables: {', '.join(outputs)}")
 
 

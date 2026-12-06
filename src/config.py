@@ -10,6 +10,7 @@ EXTERNAL = ROOT / "data" / "external"
 
 IMAGES_INDEX = INTERIM / "images_index.csv"
 CLEAN_IMAGES_INDEX = INTERIM / "clean_images_index.csv"
+REJECTED_IMAGES = INTERIM / "rejected_images.csv"
 DETECTIONS = INTERIM / "detections.csv"
 DETECTIONS_YOLO11M = INTERIM / "detections_yolo11m.csv"
 CAMERA_METADATA = EXTERNAL / "cctv_info.csv"
