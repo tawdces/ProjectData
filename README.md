@@ -5,7 +5,7 @@ Python pipeline and Streamlit dashboard for exploring traffic patterns from Bang
 ## What the pipeline does
 
 1. **Ingest** scans images and parses `camera_id` and Bangkok-local timestamps from filenames or EXIF.
-2. **Clean** removes unreadable, near-black, and byte-identical duplicate images per camera. A progress bar reports scan progress.
+2. **Clean** removes unreadable, blank (all-black or all-white), and byte-identical duplicate images per camera. The camera feeds return 504 all-white frames between 07:00 and 08:59, on which YOLO counts nothing; they are rejected with reason `white`. A progress bar reports scan progress.
 3. **Detect** runs pretrained Ultralytics YOLO (default: `yolov8n.pt`) and counts COCO `car`, `motorcycle`, `bus`, and `truck` classes.
 4. **Enrich** joins camera locations, hourly Open-Meteo weather and PM2.5/PM10, Thai public holidays, and nearby Traffy Fondue citizen complaints.
 5. **Analyze** exports per-camera peaks, camera/hour-matched rain and weekend comparisons, vehicle mix and coverage summaries, external-data correlations, a BMA accident/traffic comparison, and a generated key-findings report.
@@ -178,7 +178,7 @@ The unsharded `make all` target remains available for a single-machine full run 
 
 ## Rerun detection with a larger YOLO model
 
-The merged results use `yolov8n.pt`, which misses many small, distant, and night-time vehicles. To rerun YOLO on all 61,319 cleaned images with another model on a computer with an NVIDIA GPU, without touching the team's `detections.csv`:
+The merged results use `yolov8n.pt`, which misses many small, distant, and night-time vehicles. To rerun YOLO on all 60,815 cleaned images with another model on a computer with an NVIDIA GPU, without touching the team's `detections.csv`:
 
 1. Install the requirements (they include the CUDA build of PyTorch) and check the GPU is visible:
 
@@ -203,7 +203,7 @@ The merged results use `yolov8n.pt`, which misses many small, distant, and night
 
    Without GNU Make: `python -m src.detect.detect --model yolo11m.pt --device 0 --batch-size 32 --output data/interim/detections_yolo11m.csv`. If CUDA runs out of memory, add `BATCH=16` (or `--batch-size 16`). Use `MODEL=yolo11s.pt` for a faster, smaller model.
 
-4. Check the output (expect `rows 61319 dupes 0`), then commit **only** that file. Never `git add .`: it would publish raw images or the camera CSV with IP addresses.
+4. Check the output (expect `rows 60815 dupes 0`), then commit **only** that file. Never `git add .`: it would publish raw images or the camera CSV with IP addresses.
 
    ```powershell
    python -c "import pandas as pd; d=pd.read_csv('data/interim/detections_yolo11m.csv'); print('rows', len(d), 'dupes', d.path.duplicated().sum(), 'mean vehicles', round(d.vehicle_count.mean(),2))"

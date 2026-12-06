@@ -1,4 +1,4 @@
-"""Stage 2 - validate images and remove black or repeated frames."""
+"""Stage 2 - validate images and remove blank (black/white) or repeated frames."""
 import argparse
 import hashlib
 import sys
@@ -61,15 +61,22 @@ def limit_index(index: pd.DataFrame, limit: int) -> pd.DataFrame:
 
 
 def _image_status(path: Path):
-    """Return a rejection reason, or None for a readable non-black image."""
+    """Return a rejection reason, or None for a readable image with content.
+
+    Blank frames are rejected: all black, or all white (the feeds return
+    all-white frames around 07:00-08:59, on which YOLO counts nothing).
+    """
     try:
         with Image.open(path) as image:
             image.verify()
         with Image.open(path) as image:
             gray = image.convert("L")
             stats = ImageStat.Stat(gray)
-            if stats.mean[0] <= 2.5 and stats.stddev[0] <= 2.5:
-                return "black"
+            if stats.stddev[0] <= 2.5:
+                if stats.mean[0] <= 2.5:
+                    return "black"
+                if stats.mean[0] >= 252.5:
+                    return "white"
     except (OSError, ValueError, Image.DecompressionBombError):
         return "unreadable"
     return None

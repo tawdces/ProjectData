@@ -41,6 +41,22 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(clean["path"].tolist(), ["red.jpg"])
         self.assertCountEqual(rejected["reason"].tolist(), ["black", "duplicate_frame"])
 
+    def test_removes_blank_white_frames(self):
+        # The camera feeds return all-white frames around 07:00-08:59.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            Image.new("RGB", (4, 4), "white").save(root / "white.jpg")
+            Image.new("RGB", (4, 4), (250, 250, 250)).save(root / "light.jpg")
+            index = pd.DataFrame(
+                [
+                    {"camera_id": "A", "timestamp": "2026-01-01", "path": "white.jpg"},
+                    {"camera_id": "B", "timestamp": "2026-01-01", "path": "light.jpg"},
+                ]
+            )
+            clean, rejected = clean_index(index, root)
+        self.assertEqual(clean["path"].tolist(), ["light.jpg"])
+        self.assertEqual(rejected["reason"].tolist(), ["white"])
+
     def test_limit_samples_across_cameras_and_timestamps(self):
         index = pd.DataFrame(
             [
