@@ -221,6 +221,101 @@ if accident_comparison_path.is_file():
             accident_correlations = pd.read_csv(accident_correlation_path)
             st.dataframe(accident_correlations.round(3), hide_index=True, width="stretch")
 
+def read_table(name):
+    path = analysis_dir / name
+    return pd.read_csv(path) if path.is_file() else pd.DataFrame()
+
+
+effects = read_table("count_model_effects.csv")
+validation = read_table("cluster_validation.csv")
+cluster_summary = read_table("cluster_profiles.csv")
+spatial = read_table("spatial_autocorrelation.csv")
+hotspots = read_table("spatial_hotspots.csv")
+if not (effects.empty and validation.empty and spatial.empty):
+    st.header("Statistical models (exploratory)")
+    st.caption(
+        "Fitted on all cameras; the camera filter does not apply. With only a few collection dates, "
+        "day-level effects rest on very few independent days."
+    )
+if not effects.empty:
+    st.subheader("Negative binomial count model")
+    st.caption(
+        "Rate ratio < 1 means fewer detections per image, holding camera and hour fixed. "
+        "LODO = range when each date is left out in turn."
+    )
+    st.dataframe(
+        effects[[
+            "model", "description", "rate_ratio", "ci95_low", "ci95_high", "p_value",
+            "lodo_rate_ratio_min", "lodo_rate_ratio_max", "cells", "dates",
+        ]].round(3),
+        hide_index=True,
+        width="stretch",
+    )
+if not validation.empty:
+    st.subheader("Cluster validation")
+    left, right = st.columns(2)
+    with left:
+        st.line_chart(validation.set_index("k")[["silhouette", "date_bootstrap_ari_mean", "camera_subsample_ari_mean"]])
+        st.caption("Silhouette: separation (0.26-0.50 weak). ARI: agreement with the full-data grouping when resampled.")
+    with right:
+        if not cluster_summary.empty:
+            st.dataframe(
+                cluster_summary.drop(columns=["example_locations"]).round(2), hide_index=True, width="stretch"
+            )
+shape_clusters = read_table("camera_shape_clusters.csv")
+shape_validation = read_table("shape_cluster_validation.csv")
+shape_summary = read_table("shape_cluster_profiles.csv")
+brightness = read_table("brightness_check.csv")
+if not shape_clusters.empty:
+    st.subheader("Daily-shape clusters (traffic level removed)")
+    shape_data = data.loc[data["hour"].between(6, 20)].merge(
+        shape_clusters[["camera_id", "shape_cluster"]], on="camera_id", how="inner"
+    )
+    camera_hour = shape_data.groupby(["shape_cluster", "camera_id", "hour"])["vehicle_count"].mean()
+    relative = camera_hour / camera_hour.groupby(level=["shape_cluster", "camera_id"]).transform("mean")
+    st.line_chart(relative.groupby(level=["hour", "shape_cluster"]).mean().unstack("shape_cluster"))
+    chosen_shape = shape_validation.loc[shape_validation["chosen"]] if not shape_validation.empty else shape_validation
+    caption = "Each line is the average of cameras' profiles divided by their own mean (1.0 = that camera's average)."
+    if not chosen_shape.empty:
+        caption += (
+            f" Date-resampling agreement (ARI) {chosen_shape['date_bootstrap_ari_mean'].iloc[0]:.2f}: "
+            "below 0.6 means individual camera memberships are not reliable."
+        )
+    st.caption(caption)
+    if not shape_summary.empty:
+        st.dataframe(shape_summary.drop(columns=["example_locations"]).round(2), hide_index=True, width="stretch")
+if not brightness.empty:
+    st.subheader("Darkness check: image luminance vs. detections")
+    st.dataframe(brightness.round(3), hide_index=True, width="stretch")
+    st.caption("Sampled one image per camera/date/hour (`make luminance`). Tests whether evening drops are a detection artefact.")
+if not spatial.empty:
+    st.subheader("Spatial autocorrelation")
+    st.dataframe(spatial.round(3), hide_index=True, width="stretch")
+    cluster_column = "mean_vehicle_count_cluster"
+    if not hotspots.empty and cluster_column in hotspots:
+        colors = {
+            "HH": [215, 48, 39, 220], "LL": [69, 117, 180, 220],
+            "HL": [253, 174, 97, 220], "LH": [171, 217, 233, 220],
+        }
+        points = hotspots.assign(
+            color=hotspots[cluster_column].map(colors).apply(
+                lambda c: c if isinstance(c, list) else [150, 150, 150, 120]
+            )
+        )
+        layer = pdk.Layer(
+            "ScatterplotLayer", data=points, get_position="[longitude, latitude]",
+            get_fill_color="color", get_radius=350, pickable=True,
+        )
+        view = pdk.ViewState(latitude=points["latitude"].mean(), longitude=points["longitude"].mean(), zoom=10.5)
+        st.pydeck_chart(pdk.Deck(
+            layers=[layer], initial_view_state=view,
+            tooltip={"text": "Camera {camera_id}\n{" + cluster_column + "}"},
+        ))
+        st.caption(
+            "Local Moran's I for mean vehicles per image: red = high-traffic hotspot (HH), blue = cold spot (LL), "
+            "orange/light blue = outliers, grey = not significant at p<0.05 (uncorrected; see q-values)."
+        )
+
 if "congestion_level" in filtered:
     st.subheader("Detected congestion labels")
     st.bar_chart(filtered["congestion_level"].value_counts())

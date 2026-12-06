@@ -161,6 +161,19 @@ The collector writes:
 
 The analysis also writes `condition_adjusted_comparisons.csv` (rain and weekend contrasts matched within camera and hour, with camera-bootstrap intervals), `vehicle_mix.csv`, `daily_coverage.csv`, `hourly_coverage.csv`, and `key_findings.md`. The findings report is also shown in the dashboard. These summaries describe this collection only: it covers one week, has only two weekend days, and the bootstrap intervals capture variation across cameras rather than across days or weeks. Vehicle detections are not calibrated traffic volume, and the comparisons are observational.
 
+### Statistical models (exploratory)
+
+`make analyze` also fits three models, implemented in `src/analysis/models.py`:
+
+- **Count regression**: `count_model_effects.csv` holds a negative binomial regression of total detections per camera/date/hour cell. Images per cell enter as an exposure offset, with camera and hour fixed effects plus rain and weekend indicators. Holiday is added only when it varies. The 21:00 hour is excluded because it is sparsely sampled. Rain is defined two ways (any precipitation, and at least 1 mm/h). Effects are rate ratios with camera-clustered 95% intervals. Each model is refit seven times, once without each date, and `count_model_leave_one_date_out.csv` records those refits. The table also reports Poisson vs. negative binomial dispersion to show the negative binomial is needed.
+- **Cluster validation**: `cluster_validation.csv` lists, for k = 2 to 8, the silhouette score and the adjusted Rand index against the full-data clustering. The ARI comes from two resamplings: whole dates resampled with replacement, and 80% of cameras reclustered. `camera_clusters.csv` now adds each camera's silhouette and how consistently it stays with the same cluster-mates across date resamples. `cluster_profiles.csv` gives each cluster's size, level, morning and evening peaks, weekend/workday ratio, and example locations. The dashboard still uses k = 4.
+- **Spatial analysis**: `spatial_autocorrelation.csv` reports global Moran's I with permutation p-values, using 5-nearest-neighbour weights from camera coordinates, for mean detections and the Traffy totals. `spatial_hotspots.csv` holds local Moran's I per camera: HH/LL/HL/LH labels at p < 0.05, plus Benjamini–Hochberg q-values. Traffy counts are fixed-radius buffers, so neighbouring cameras share complaints and correlate by construction.
+
+- **Daily-shape clusters**: `camera_shape_clusters.csv`, `shape_cluster_validation.csv` and `shape_cluster_profiles.csv`. Each camera's 06:00–20:59 profile is divided by its own mean, so these clusters group cameras by when traffic happens rather than how much. The cluster count is the one with the best silhouette, and validation uses the same resampling as above. The profiles include the ratio of 19–20h detections to 15–17h detections.
+- **Darkness check**: run `make luminance` once to sample one image per camera/date/hour and record its mean luminance in `data/interim/image_luminance.csv`. This needs the local raw images; the CSV itself can be shared. `make analyze` then writes `brightness_check.csv`, which tests whether evening drops in detections follow image darkness: across cameras, and within the same camera and hour across dates. It also adds luminance to the shape-cluster profiles.
+
+The independent unit for day-level effects is the date, not the image. With one week of data, read these results as exploratory. They describe patterns, not causes or forecasts.
+
 The unsharded `make all` target remains available for a single-machine full run with the default YOLOv8 detector; it explicitly uses `detections.csv`. For the team/sharded YOLO11m workflow, use the commands above instead.
 
 ## Rerun detection with a larger YOLO model

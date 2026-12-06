@@ -13,6 +13,8 @@ numpy
 pandas>=2.0             # ISO8601 timestamp parsing
 pillow
 scikit-learn
+scipy>=1.11             # false_discovery_control
+statsmodels>=0.14       # negative binomial count model
 tqdm
 
 # External data

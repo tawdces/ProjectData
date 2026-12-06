@@ -45,6 +45,10 @@ merge-shards-model:
 merge:
 	$(PY) -m src.merge.merge --detections $(DETECTIONS)
 
+# Sample one image per camera/date/hour and record its brightness (needs raw images).
+luminance:
+	$(PY) -m src.analysis.brightness
+
 analyze:
 	$(PY) -m src.analysis.analyze
 
@@ -79,4 +83,4 @@ all:
 	$(MAKE) merge DETECTIONS=data/interim/detections.csv
 	$(MAKE) analyze
 
-.PHONY: all ingest check clean detect detect-model run-shard-model merge-shards-model holidays weather traffy bma-accidents merge analyze dev-test split-shards run-shard merge-shards dashboard
+.PHONY: all ingest check clean detect detect-model run-shard-model merge-shards-model holidays weather traffy bma-accidents merge luminance analyze dev-test split-shards run-shard merge-shards dashboard

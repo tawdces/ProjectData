@@ -1,0 +1,5 @@
+check,spearman_r,p_value,n,description
+evening_luminance,0.11935193519351935,0.2369094506213104,100,Across cameras: evening (19-20h) luminance vs. evening/afternoon detection ratio
+luminance_drop,0.1867266726672667,0.06285907009932762,100,Across cameras: evening/daytime luminance vs. evening/afternoon detection ratio
+within_camera_evening,0.12718861200319023,4.950974161015342e-09,2100,"Same camera and hour, across dates, 18-20h: luminance vs. detections"
+within_camera_daytime,-0.07138589243173343,5.67033304246251e-07,4900,"Same camera and hour, across dates, 10-16h: luminance vs. detections"

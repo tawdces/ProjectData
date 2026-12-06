@@ -6,10 +6,31 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, PROCESSED
+from src.analysis.brightness import brightness_check, camera_brightness
+from src.analysis.models import (
+    camera_level_table,
+    cluster_profiles,
+    cluster_validation,
+    count_regression,
+    fit_clusters,
+    hourly_profiles,
+    local_hotspots,
+    shape_profiles,
+    spatial_autocorrelation,
+)
+from src.config import ANALYTICS, BMA_ACCIDENTS_BY_TIME, IMAGE_LUMINANCE, PROCESSED
+
+CLUSTER_COUNT = 4
 
 
-def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None = None):
+def analyze(
+    data: pd.DataFrame,
+    output_dir: Path,
+    accidents: pd.DataFrame | None = None,
+    cluster_resamples: int = 50,
+    spatial_permutations: int = 999,
+    luminance: pd.DataFrame | None = None,
+):
     required = {"camera_id", "timestamp", "vehicle_count"}
     missing = required - set(data.columns)
     if missing:
@@ -89,22 +110,61 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
     )
     air_quality.to_csv(output_dir / "air_quality_correlations.csv", index=False)
 
-    profiles = hourly.pivot(index="camera_id", columns="hour", values="mean_vehicle_count")
-    profiles = profiles.reindex(columns=range(24)).apply(lambda col: col.fillna(col.mean()), axis=0)
-    profiles = profiles.fillna(0)
+    profiles = hourly_profiles(frame)
+    cluster_count = min(CLUSTER_COUNT, len(profiles))
     if len(profiles) >= 2:
         try:
-            from sklearn.cluster import KMeans
-            from sklearn.preprocessing import StandardScaler
+            labels = fit_clusters(profiles, cluster_count)
         except ImportError as exc:
             raise RuntimeError("scikit-learn is required for camera clustering; install requirements.") from exc
-        cluster_count = min(4, len(profiles))
-        scaled = StandardScaler().fit_transform(profiles)
-        labels = KMeans(n_clusters=cluster_count, random_state=42, n_init=10).fit_predict(scaled)
         clusters = pd.DataFrame({"camera_id": profiles.index, "cluster": labels})
     else:
         clusters = pd.DataFrame({"camera_id": profiles.index, "cluster": [0]})
+    validation, camera_quality = cluster_validation(
+        frame, profiles, cluster_count, resamples=cluster_resamples
+    )
+    if not camera_quality.empty:
+        clusters = clusters.merge(camera_quality, on="camera_id", how="left", validate="one_to_one")
     clusters.to_csv(output_dir / "camera_clusters.csv", index=False)
+    validation.to_csv(output_dir / "cluster_validation.csv", index=False)
+    cluster_summary = cluster_profiles(frame, clusters)
+    cluster_summary.to_csv(output_dir / "cluster_profiles.csv", index=False)
+
+    # Second clustering on daily shape only (each camera divided by its own level).
+    shape_validation, shape_quality = cluster_validation(
+        frame, profiles, None, resamples=cluster_resamples, transform=shape_profiles, standardize=False
+    )
+    if shape_validation.empty:
+        shape_clusters = pd.DataFrame(columns=["camera_id", "cluster"])
+    else:
+        shape_k = int(shape_validation.loc[shape_validation["chosen"], "k"].iloc[0])
+        shape_clusters = pd.DataFrame(
+            {
+                "camera_id": profiles.index,
+                "cluster": fit_clusters(profiles, shape_k, transform=shape_profiles, standardize=False),
+            }
+        ).merge(shape_quality, on="camera_id", how="left", validate="one_to_one")
+    shape_summary = cluster_profiles(frame, shape_clusters)
+    brightness = pd.DataFrame()
+    if luminance is not None and not luminance.empty:
+        brightness = brightness_check(luminance, frame)
+        shape_summary = _add_cluster_luminance(shape_summary, shape_clusters, luminance, frame)
+    shape_clusters.rename(columns={"cluster": "shape_cluster"}).to_csv(
+        output_dir / "camera_shape_clusters.csv", index=False
+    )
+    shape_validation.to_csv(output_dir / "shape_cluster_validation.csv", index=False)
+    shape_summary.to_csv(output_dir / "shape_cluster_profiles.csv", index=False)
+    brightness.to_csv(output_dir / "brightness_check.csv", index=False)
+
+    effects, lodo, count_model_note = count_regression(frame)
+    effects.to_csv(output_dir / "count_model_effects.csv", index=False)
+    lodo.to_csv(output_dir / "count_model_leave_one_date_out.csv", index=False)
+
+    camera_table = camera_level_table(frame)
+    spatial = spatial_autocorrelation(camera_table, permutations=spatial_permutations)
+    hotspots = local_hotspots(camera_table, permutations=spatial_permutations)
+    spatial.to_csv(output_dir / "spatial_autocorrelation.csv", index=False)
+    hotspots.to_csv(output_dir / "spatial_hotspots.csv", index=False)
 
     peak = (
         frame.groupby(["camera_id", "hour"], as_index=False)["vehicle_count"]
@@ -130,7 +190,18 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
         "vehicle_mix": mix,
         "daily_coverage": daily_coverage,
         "hourly_coverage": hourly_coverage,
+        "cluster_validation": validation,
+        "cluster_profiles": cluster_summary,
+        "camera_shape_clusters": shape_clusters,
+        "shape_cluster_validation": shape_validation,
+        "shape_cluster_profiles": shape_summary,
+        "brightness_check": brightness,
+        "count_model_effects": effects,
+        "count_model_leave_one_date_out": lodo,
+        "spatial_autocorrelation": spatial,
+        "spatial_hotspots": hotspots,
     }
+    notes = {"count_model": count_model_note}
     if accidents is not None and not accidents.empty:
         comparison = accident_traffic_comparison(frame, accidents)
         correlations = accident_traffic_correlations(comparison)
@@ -139,7 +210,7 @@ def analyze(data: pd.DataFrame, output_dir: Path, accidents: pd.DataFrame | None
         outputs["bma_accident_traffic_comparison"] = comparison
         outputs["bma_accident_traffic_correlations"] = correlations
     findings_path = output_dir / "key_findings.md"
-    write_key_findings(frame, outputs, findings_path)
+    write_key_findings(frame, outputs, findings_path, notes)
     outputs["key_findings"] = findings_path
     return outputs
 
@@ -176,7 +247,10 @@ def condition_adjusted_comparisons(frame: pd.DataFrame, bootstrap_samples: int =
             comparison_mask.reindex(subset.index).fillna(False), comparison, reference
         )
         cell_means = subset.groupby(["camera_id", "hour", "condition"])["vehicle_count"].mean()
-        paired = cell_means.unstack("condition").dropna(subset=[reference, comparison])
+        unstacked = cell_means.unstack("condition")
+        if not {reference, comparison}.issubset(unstacked.columns):
+            continue  # one condition never occurs (e.g. data without weekend days)
+        paired = unstacked.dropna(subset=[reference, comparison])
         if paired.empty:
             continue
         per_camera = paired.groupby(level="camera_id")[[reference, comparison]].mean()
@@ -243,7 +317,9 @@ def collection_coverage(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame
     return daily, hourly
 
 
-def write_key_findings(frame: pd.DataFrame, outputs: dict, output_path: Path) -> None:
+def write_key_findings(
+    frame: pd.DataFrame, outputs: dict, output_path: Path, notes: dict | None = None
+) -> None:
     """Write a concise, reproducible narrative from the analysis tables."""
     cameras = int(frame["camera_id"].nunique())
     start = frame["timestamp"].min()
@@ -292,6 +368,12 @@ def write_key_findings(frame: pd.DataFrame, outputs: dict, output_path: Path) ->
             f"- Collection is uneven by day: **{min_day['date']}** has the fewest images "
             f"({int(min_day['image_count']):,}) despite coverage from {int(min_day['camera_count'])} cameras."
         )
+    lines.extend(_count_model_findings(outputs["count_model_effects"], (notes or {}).get("count_model")))
+    lines.extend(_cluster_findings(outputs["cluster_validation"], outputs["cluster_profiles"]))
+    lines.extend(_shape_findings(
+        outputs["shape_cluster_validation"], outputs["shape_cluster_profiles"], outputs["brightness_check"]
+    ))
+    lines.extend(_spatial_findings(outputs["spatial_autocorrelation"], outputs["spatial_hotspots"]))
     lines.extend(["", "## External context and limits", ""])
     accident_corr = outputs.get("bma_accident_traffic_correlations")
     if accident_corr is not None and not accident_corr.empty:
@@ -317,6 +399,177 @@ def write_key_findings(frame: pd.DataFrame, outputs: dict, output_path: Path) ->
         "establish causal effects or describe overnight and seasonal patterns."
     )
     output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _count_model_findings(effects: pd.DataFrame, note: str | None) -> list[str]:
+    lines = ["", "## Count regression (exploratory)", ""]
+    if effects.empty:
+        lines.append(f"- Negative binomial model not fitted: {note or 'insufficient data'}.")
+        return lines
+    primary = effects.loc[effects["model"] == effects["model"].iloc[0]]
+    first = primary.iloc[0]
+    lines.append(
+        f"- Negative binomial model of detections per camera/date/hour cell "
+        f"({int(first['cells']):,} cells, {int(first['cameras'])} cameras, {int(first['dates'])} dates), "
+        "with images per cell as exposure and camera and hour fixed effects. Overdispersion: Pearson "
+        f"dispersion {first['poisson_pearson_dispersion']:.2f} under Poisson vs. "
+        f"{first['pearson_dispersion']:.2f} under the negative binomial."
+    )
+    for row in effects.itertuples(index=False):
+        if row.model != first["model"] and row.term != "rain":
+            continue  # alternative specs only change the rain definition
+        lines.append(
+            f"- {row.description} ({row.model}): rate ratio **{row.rate_ratio:.3f}** "
+            f"({row.pct_change:+.1f}%; camera-clustered 95% CI {row.ci95_low:.3f} to {row.ci95_high:.3f}); "
+            f"leaving out one date at a time gives {row.lodo_rate_ratio_min:.3f} to {row.lodo_rate_ratio_max:.3f}."
+        )
+    lines.append(
+        "- The interval reflects camera-to-camera noise only. With "
+        f"{int(first['dates'])} dates, the weekend term rests on very few weekend days and rain is "
+        "entangled with which days happened to be wet; treat these as exploratory until several more "
+        "weeks are collected."
+    )
+    return lines
+
+
+def _cluster_findings(validation: pd.DataFrame, profiles: pd.DataFrame) -> list[str]:
+    lines = ["", "## Camera clusters", ""]
+    if validation.empty or validation["silhouette"].isna().all():
+        lines.append("- Too few cameras to validate the clusters.")
+        return lines
+    chosen = validation.loc[validation["chosen"]]
+    best = validation.loc[validation["silhouette"].idxmax()]
+    if not chosen.empty:
+        row = chosen.iloc[0]
+        lines.append(
+            f"- K-means with k={int(row['k'])}: silhouette {row['silhouette']:.2f}; adjusted Rand index vs. "
+            f"the full-data grouping is {row['date_bootstrap_ari_mean']:.2f} when dates are resampled "
+            f"(5th percentile {row['date_bootstrap_ari_p05']:.2f}) and {row['camera_subsample_ari_mean']:.2f} "
+            f"when 80% of cameras are reclustered ({_stability_label(row['date_bootstrap_ari_mean'])})."
+        )
+    lines.append(
+        f"- Across k=2-{int(validation['k'].max())}, the highest silhouette is "
+        f"{best['silhouette']:.2f} at k={int(best['k'])}. On the usual scale (>0.70 strong, 0.51-0.70 "
+        "reasonable, 0.26-0.50 weak, <=0.25 none), the chosen grouping has "
+        f"{_silhouette_strength(chosen.iloc[0]['silhouette'] if not chosen.empty else best['silhouette'])} "
+        "structure: the clusters summarise a continuum of camera profiles rather than sharply distinct types."
+    )
+    for row in profiles.itertuples(index=False):
+        lines.append(
+            f"- Cluster {row.cluster}: {row.cameras} cameras, {row.mean_vehicle_count:.1f} vehicles per image, "
+            f"overall peak {_hour(row.peak_hour)} (morning peak {_hour(row.am_peak_hour)}, "
+            f"evening peak {_hour(row.pm_peak_hour)}), weekend/workday ratio {row.weekend_to_workday_ratio:.2f}."
+        )
+    return lines
+
+
+def _add_cluster_luminance(summary, clusters, luminance, frame):
+    """Attach each cluster's mean daytime/evening image luminance to its profile."""
+    brightness = camera_brightness(luminance, frame)
+    means = (
+        clusters[["camera_id", "cluster"]]
+        .merge(brightness, on="camera_id", how="inner")
+        .groupby("cluster")[["day_luminance", "evening_luminance"]]
+        .mean()
+        .reset_index()
+    )
+    return summary.merge(means, on="cluster", how="left")
+
+
+def _shape_findings(validation: pd.DataFrame, profiles: pd.DataFrame, brightness: pd.DataFrame) -> list[str]:
+    lines = ["", "## Daily-shape clusters", ""]
+    if validation.empty or validation["silhouette"].isna().all():
+        lines.append("- Too few cameras to cluster daily shapes.")
+        return lines
+    row = validation.loc[validation["chosen"]].iloc[0]
+    lines.append(
+        "- Clustering each camera's 06:00-20:59 profile divided by its own mean groups cameras by timing, "
+        f"not volume. The best silhouette is at k={int(row['k'])} ({row['silhouette']:.2f}, "
+        f"{_silhouette_strength(row['silhouette'])} structure); adjusted Rand index "
+        f"{row['date_bootstrap_ari_mean']:.2f} under date resampling and {row['camera_subsample_ari_mean']:.2f} "
+        f"under camera subsampling ({_stability_label(row['date_bootstrap_ari_mean'])})."
+    )
+    for item in profiles.itertuples(index=False):
+        text = (
+            f"- Shape cluster {item.cluster}: {item.cameras} cameras, peak {_hour(item.peak_hour)} "
+            f"(morning {_hour(item.am_peak_hour)}, evening {_hour(item.pm_peak_hour)}); 19-20h detections are "
+            f"{item.evening_to_afternoon_ratio:.2f}x the 15-17h level; {item.mean_vehicle_count:.1f} vehicles per image"
+        )
+        if hasattr(item, "evening_luminance") and pd.notna(item.evening_luminance):
+            text += f"; evening image luminance {item.evening_luminance:.0f}/255"
+        lines.append(text + ".")
+    if brightness.empty:
+        lines.append(
+            "- Evening drops may partly reflect missed detections in dark images. Run `make luminance` "
+            "(needs the raw images) to test this."
+        )
+        return lines
+    checks = brightness.set_index("check")
+    across = checks.loc["evening_luminance"]
+    within = checks.loc["within_camera_evening"]
+    lines.append(
+        f"- Darkness check: across cameras, evening image luminance vs. the evening detection drop has "
+        f"Spearman r={across['spearman_r']:.2f} (p={across['p_value']:.2f}, {int(across['n'])} cameras). Within "
+        f"the same camera and evening hour, brighter dates have slightly more detections (r={within['spearman_r']:.2f}, "
+        f"{int(within['n']):,} sampled images). Darkness has a small effect on detection, but it does not explain "
+        "which cameras drop most in the evening." if abs(across["spearman_r"]) < 0.3 else
+        f"- Darkness check: across cameras, evening image luminance vs. the evening detection drop has "
+        f"Spearman r={across['spearman_r']:.2f} (p={across['p_value']:.2f}); evening differences between "
+        "cameras may partly be detection artefacts in dark images."
+    )
+    return lines
+
+
+def _stability_label(ari: float) -> str:
+    if pd.isna(ari):
+        return "stability not assessed"
+    if ari >= 0.8:
+        return "stable"
+    if ari >= 0.6:
+        return "moderately stable"
+    return "unstable: the overall shapes are informative, but individual camera memberships are not reliable"
+
+
+def _silhouette_strength(value: float) -> str:
+    if value > 0.70:
+        return "strong"
+    if value > 0.50:
+        return "reasonable"
+    if value > 0.25:
+        return "weak"
+    return "no substantial"
+
+
+def _hour(value) -> str:
+    return f"{int(value):02d}:00" if pd.notna(value) else "n/a"
+
+
+def _spatial_findings(spatial: pd.DataFrame, hotspots: pd.DataFrame) -> list[str]:
+    lines = ["", "## Spatial patterns", ""]
+    if spatial.empty:
+        lines.append("- Camera locations unavailable or too few cameras for spatial tests.")
+        return lines
+    for row in spatial.itertuples(index=False):
+        lines.append(
+            f"- {row.variable}: Moran's I {row.morans_i:.2f} (chance expectation {row.expected_i:.2f}; "
+            f"permutation p={row.p_value:.3f}, {row.neighbors} nearest neighbours)."
+        )
+    traffy = next((c for c in spatial["variable"] if c.startswith("traffy_total_")), None)
+    if not hotspots.empty and "mean_vehicle_count_cluster" in hotspots:
+        hot = hotspots["mean_vehicle_count_cluster"] == "HH"
+        surviving = int((hotspots["mean_vehicle_count_q_value"] < 0.05).sum())
+        text = f"- {int(hot.sum())} cameras sit in local high-traffic hotspots (local Moran's I, p<0.05"
+        text += f"; {surviving} cameras of any type remain significant after FDR correction)"
+        if traffy and f"{traffy}_cluster" in hotspots:
+            both = int((hot & (hotspots[f"{traffy}_cluster"] == "HH")).sum())
+            text += f"; {both} of them are also in a {traffy} complaint hotspot"
+        lines.append(text + ".")
+    lines.append(
+        "- Traffy features count complaints within a fixed radius, so nearby cameras share complaints and "
+        "are spatially correlated by construction. BMA accident data is district/time aggregated and "
+        "cannot locate crash hotspots."
+    )
+    return lines
 
 
 def traffy_correlations(frame: pd.DataFrame) -> pd.DataFrame:
@@ -422,6 +675,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=ANALYTICS)
     parser.add_argument("--output-dir", type=Path, default=PROCESSED)
+    parser.add_argument(
+        "--luminance", type=Path, default=None,
+        help="Luminance samples from `make luminance` (default: used with the full analytics table only)",
+    )
     args = parser.parse_args()
     if not args.input.is_file():
         sys.exit(f"Analytics table not found: {args.input}. Run `make merge` first.")
@@ -429,7 +686,13 @@ def main():
     accidents = pd.read_csv(BMA_ACCIDENTS_BY_TIME) if BMA_ACCIDENTS_BY_TIME.is_file() else None
     if accidents is None:
         print(f"INFO: BMA accident data not found, skipping: {BMA_ACCIDENTS_BY_TIME}")
-    outputs = analyze(pd.read_csv(args.input), args.output_dir, accidents=accidents)
+    luminance_path = args.luminance or (IMAGE_LUMINANCE if args.input.resolve() == ANALYTICS.resolve() else None)
+    luminance = None
+    if luminance_path is not None and luminance_path.is_file():
+        luminance = pd.read_csv(luminance_path)
+    else:
+        print("INFO: image luminance samples not found; run `make luminance` for the darkness check.")
+    outputs = analyze(pd.read_csv(args.input), args.output_dir, accidents=accidents, luminance=luminance)
     print(f"wrote analysis tables: {', '.join(outputs)}")
 
 
